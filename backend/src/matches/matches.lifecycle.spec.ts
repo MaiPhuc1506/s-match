@@ -218,4 +218,30 @@ describe('SMM-34 Complete Match and lifecycle (transaction simulator only)', () 
     expect(fixture.prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(fixture.privateMatch.status).toBe('OPEN');
   });
+
+  describe('BUG-01 / KI-05: automatic IN_PROGRESS transition', () => {
+    it('transitions OPEN/FULL matches whose startTime has arrived and endTime is in the future', async () => {
+      fixture.privateMatch.status = MatchState.OPEN;
+      fixture.privateMatch.startTime = new Date(now.getTime() - 60_000);
+      fixture.privateMatch.endTime = new Date(now.getTime() + 3_600_000);
+      fixture.prisma.match.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      const count = await service.transitionDueMatchesToInProgress(now);
+      expect(count).toBe(1);
+      expect(fixture.prisma.match.updateMany).toHaveBeenCalledWith({
+        where: {
+          status: { in: [MatchState.OPEN, MatchState.FULL] },
+          startTime: { lte: now },
+          endTime: { gt: now },
+        },
+        data: { status: MatchState.IN_PROGRESS },
+      });
+    });
+
+    it('is idempotent and skips CANCELLED/COMPLETED/future matches via predicate', async () => {
+      fixture.prisma.match.updateMany.mockResolvedValue({ count: 0 });
+      expect(await service.transitionDueMatchesToInProgress(now)).toBe(0);
+      expect(await service.transitionDueMatchesToInProgress(now)).toBe(0);
+    });
+  });
 });

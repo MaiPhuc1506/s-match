@@ -1,3 +1,5 @@
+import '../../core/network/api_client.dart';
+
 /// Approved Figma imagery keyed by catalogue identity, never database IDs.
 /// Server-uploaded photos always take precedence over illustrative assets.
 abstract final class FacilityImages {
@@ -31,7 +33,11 @@ abstract final class FacilityImages {
     required String address,
     required List<String> photos,
   }) {
-    final uploaded = photos.where((p) => p.trim().isNotEmpty).toSet().toList();
+    final uploaded = photos
+        .where((p) => p.trim().isNotEmpty)
+        .map((p) => ApiClient.instance.resolveUrl(p))
+        .toSet()
+        .toList();
     if (uploaded.isNotEmpty) return uploaded;
     final key = keyFor(name, address);
     if (key == null) return const [];

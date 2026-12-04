@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
@@ -198,31 +199,61 @@ class _FeedbackFormScreenState extends State<FeedbackFormScreen> {
                     style: feedbackText(11, color: AppColors.textSecondary),
                   ),
                   for (final axis in feedbackSkillLabels.entries)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(axis.value, style: feedbackText(12)),
-                        ),
-                        DropdownButton<int>(
-                          value: _skills[i][axis.key] ?? 0,
-                          items: [
-                            const DropdownMenuItem(
-                              value: 0,
-                              child: Text('Not Observed'),
-                            ),
-                            for (var value = 1; value <= 5; value++)
-                              DropdownMenuItem(
-                                value: value,
-                                child: Text('$value'),
-                              ),
-                          ],
-                          onChanged: (value) => setState(
-                            () => _skills[i][axis.key] = value == 0
-                                ? null
-                                : value,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(axis.value, style: feedbackText(12)),
                           ),
-                        ),
-                      ],
+                          Container(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: DropdownButtonHideUnderline(
+                              child: DropdownButton<int>(
+                                isDense: true,
+                                key: ValueKey('feedback-skill-$i-${axis.key}'),
+                                style: feedbackText(
+                                  13,
+                                  color: AppColors.textPrimary,
+                                ),
+                                icon: const Icon(
+                                  CupertinoIcons.chevron_down,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                value: _skills[i][axis.key] ?? 0,
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: 0,
+                                    child: Text('Not Observed'),
+                                  ),
+                                  for (var value = 1; value <= 5; value++)
+                                    DropdownMenuItem(
+                                      value: value,
+                                      child: Text('$value'),
+                                    ),
+                                ],
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  HapticFeedback.selectionClick();
+                                  setState(
+                                    () => _skills[i][axis.key] = value == 0
+                                        ? null
+                                        : value,
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   const SizedBox(height: 14),
                   Text(

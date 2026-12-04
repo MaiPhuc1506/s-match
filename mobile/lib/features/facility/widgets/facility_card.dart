@@ -6,6 +6,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
 
+import '../../court_map/facility_images.dart';
+import '../../court_map/widgets/facility_gallery.dart';
+
 class FacilityCardItem {
   final int id;
   final String name;
@@ -16,6 +19,7 @@ class FacilityCardItem {
   final String? contactPhone;
   final String? description;
   final double? latitude, longitude;
+  final List<String> photos;
 
   const FacilityCardItem({
     required this.id,
@@ -28,6 +32,7 @@ class FacilityCardItem {
     this.description,
     this.latitude,
     this.longitude,
+    this.photos = const [],
   });
 }
 
@@ -66,18 +71,7 @@ class FacilityCard extends StatelessWidget {
                 height: 60,
                 child: Stack(
                   children: [
-                    Positioned.fill(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-                        child: Opacity(
-                          opacity: .22,
-                          child: SvgPicture.asset(
-                            'assets/icons/sprint4_court_pattern.svg',
-                            fit: BoxFit.fill,
-                          ),
-                        ),
-                      ),
-                    ),
+                    Positioned.fill(child: FacilityCover(facility: facility)),
                     Positioned(
                       right: 34,
                       top: 10,
@@ -230,4 +224,32 @@ class FacilityCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Uses the same facility-specific cover as Player discovery and details.
+class FacilityCover extends StatelessWidget {
+  const FacilityCover({super.key, required this.facility});
+  final FacilityCardItem facility;
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = FacilityImages.resolve(
+      name: facility.name,
+      address: facility.address,
+      photos: facility.photos,
+    );
+    if (photos.isEmpty) {
+      return ColoredBox(
+        color: AppColors.mintBackground,
+        child: Center(
+          child: SvgPicture.asset(
+            'assets/icons/sprint4_court_thumbnail.svg',
+            fit: BoxFit.contain,
+            excludeFromSemantics: true,
+          ),
+        ),
+      );
+    }
+    return FacilityPhoto(photos.first, key: ValueKey(photos.first));
+  }
 }

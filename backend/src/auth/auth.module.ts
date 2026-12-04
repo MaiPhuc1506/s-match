@@ -1,3 +1,5 @@
+import { RegistrationVerificationService } from './registration-verification.service';
+import { RegistrationVerificationController } from './registration-verification.controller';
 import { Global, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -16,9 +18,10 @@ import { PasswordRecoveryController } from './password-recovery.controller';
       global: true,
     }),
   ],
-  controllers: [AuthController, PasswordRecoveryController],
+  controllers: [RegistrationVerificationController, AuthController, PasswordRecoveryController],
   providers: [
     { provide: AUTH_JWT_CONFIG, inject: [ConfigService], useFactory: createAuthJwtConfig },
+    RegistrationVerificationService,
     AuthTokensService,
     PasswordRecoveryService,
     AuthService,

@@ -303,6 +303,13 @@ class ApiFeedbackRepository extends FeedbackRepository {
             ),
           )
           .toList();
+      // Restore completion from server evidence after a restart. A match with
+      // remaining recipients must stay eligible for a partial submission retry.
+      final pendingIds = _pending.map((match) => match.id).toSet();
+      _sent
+        ..clear()
+        ..addAll(given.map((row) => '${row['matchId']}')
+            .where((id) => !pendingIds.contains(id)));
     } catch (e) {
       _summary = null;
       _received = [];

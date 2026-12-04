@@ -19,6 +19,7 @@ class BookingDetailScreen extends StatefulWidget {
   final String courtType;
   final String priceText;
   final String statusText;
+  final String? paymentStatusText;
   final Future<void> Function()? onCancelBooking;
   final VoidCallback? onOrganizeMatch;
 
@@ -36,6 +37,7 @@ class BookingDetailScreen extends StatefulWidget {
     this.courtType = 'Indoor',
     this.priceText = '100,000 VND',
     this.statusText = 'Confirmed',
+    this.paymentStatusText,
     this.onCancelBooking,
     this.onOrganizeMatch,
   });
@@ -79,6 +81,60 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
               _buildStatusAndIdRow(),
               const SizedBox(height: 14),
               _buildCourtCard(),
+              if (widget.paymentStatusText != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: BookingColors.cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: BookingColors.border),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Payment Status',
+                        style: BookingTypography.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: BookingColors.textSecondary,
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: widget.paymentStatusText!.toUpperCase() == 'PAID'
+                              ? BookingColors.badgeUpcomingBg
+                              : BookingColors.badgeCompletedBg,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          widget.paymentStatusText!.toUpperCase() == 'PAID'
+                              ? 'Paid'
+                              : widget.paymentStatusText!.toUpperCase() == 'UNKNOWN'
+                              ? 'Not tracked'
+                              : 'Unpaid · Pay at court',
+                          style: BookingTypography.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color:
+                                widget.paymentStatusText!.toUpperCase() == 'PAID'
+                                ? BookingColors.badgeUpcomingText
+                                : BookingColors.textDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               _buildBookingInformationSection(),
               const SizedBox(height: 16),

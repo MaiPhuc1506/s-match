@@ -55,6 +55,11 @@ class _LiveMatchFeedbackScreenState extends State<LiveMatchFeedbackScreen> {
         if (!accepted) {
           throw StateError('Only accepted participants can rate this match.');
         }
+        await widget.repository.refresh();
+        if (!mounted) return;
+        if (widget.repository.error != null) {
+          throw StateError(widget.repository.error!);
+        }
         Navigator.of(context).pushReplacement(
           AppMotion.route(
             MatchCompletedScreen(repository: widget.repository, match: model),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_motion.dart';
@@ -47,19 +46,6 @@ class _RatingHistoryScreenState extends State<RatingHistoryScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
-            if (repo.live && kDebugMode)
-              TextButton.icon(
-                onPressed: () => Navigator.of(context).push(
-                  AppMotion.route<void>(
-                    RatingHistoryScreen(
-                      repository: FeedbackRepository.instance,
-                    ),
-                    name: '/demo-player-feedback',
-                  ),
-                ),
-                icon: const Icon(Icons.preview_outlined),
-                label: const Text('View demo feedback'),
-              ),
             if (repo.loading) const LinearProgressIndicator(),
             if (repo.error != null) ...[
               Text(repo.error!, style: feedbackText(13)),

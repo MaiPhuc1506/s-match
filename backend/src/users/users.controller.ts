@@ -1,4 +1,5 @@
-import { BadRequestException, Controller, ForbiddenException, Get, NotFoundException, Param, ParseIntPipe, Req, UseGuards } from '@nestjs/common';
+import { RegisterDto } from '../auth/dto/register.dto';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, ParseIntPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -11,6 +12,12 @@ import { UsersService } from './users.service';
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @Post('court-owners')
+  @Roles(Role.ADMIN)
+  createOwner(@Body() dto: RegisterDto) {
+    return this.usersService.createCourtOwner(dto);
+  }
 
   @Get()
   @Roles(Role.ADMIN)
@@ -44,5 +51,23 @@ export class UsersController {
       throw new NotFoundException(`User ${id} not found`);
     }
     return record;
+  }
+
+  @Patch(':id/ban')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Admin khóa tài khoản người dùng (Ban)' })
+  banUser(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: { sub: number } },
+    @Body() body?: { reason?: string },
+  ) {
+    return this.usersService.banUser(Number(req.user.sub), id, body?.reason);
+  }
+
+  @Patch(':id/unban')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Admin mở khóa tài khoản người dùng (Unban)' })
+  unbanUser(@Param('id', ParseIntPipe) id: number) {
+    return this.usersService.unbanUser(id);
   }
 }

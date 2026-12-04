@@ -52,11 +52,14 @@ class DashboardBooking {
     this.facilityName,
     this.id,
     this.totalValue,
+    this.paymentStatus = 'UNPAID',
+    this.paidAt,
+    this.paymentNote,
   });
-  final DateTime? startTime, endTime;
-  final String? facilityName;
+  final DateTime? startTime, endTime, paidAt;
+  final String? facilityName, paymentNote;
   final int? id;
-  final String court, player, time, status, total;
+  final String court, player, time, status, total, paymentStatus;
   final num? totalValue;
 }
 
@@ -149,6 +152,7 @@ class DashboardAnalytics {
     required this.dataStatus,
     required this.grossBookedRevenue,
     required this.collectedRevenue,
+    this.outstandingRevenue,
     required this.totalBookings,
     required this.confirmedBookings,
     required this.occupancyRatePercent,
@@ -165,6 +169,7 @@ class DashboardAnalytics {
   final String dataStatus;
   final num? grossBookedRevenue;
   final num? collectedRevenue;
+  final num? outstandingRevenue;
   final int? totalBookings;
   final int? confirmedBookings;
   final double? occupancyRatePercent;
@@ -461,10 +466,16 @@ class DashboardRepository {
       day.day,
     ).subtract(const Duration(hours: 7));
     final results = await Future.wait([
-      _dio.get(
-        role == DashboardRole.admin ? '/facilities' : '/facilities/my',
-        options: options,
-      ),
+      role == DashboardRole.admin
+          ? _dio.get('/facilities/admin/all', options: options).catchError((
+              Object e,
+            ) {
+              if (e is DioException && e.response?.statusCode == 404) {
+                return _dio.get('/facilities', options: options);
+              }
+              throw e;
+            })
+          : _dio.get('/facilities/my', options: options),
       if (role == DashboardRole.admin) _dio.get('/users', options: options),
       _dio.get(
         role == DashboardRole.admin
@@ -507,11 +518,20 @@ class DashboardRepository {
         ? facilitiesRaw
               .map((raw) {
                 final f = Map<String, dynamic>.from(raw as Map);
+                final rawStatus = f['approvalStatus']?.toString().toUpperCase();
+                final statusLabel = rawStatus == 'PENDING'
+                    ? 'Pending'
+                    : rawStatus == 'REJECTED'
+                    ? 'Rejected'
+                    : rawStatus == 'APPROVED'
+                    ? 'Approved'
+                    : null;
                 return DashboardFacility(
                   f['id'] as int,
                   f['name'] as String? ?? '',
                   (f['courts'] as List?)?.length ?? 0,
                   address: f['address'] as String? ?? '',
+                  status: statusLabel,
                   phone: f['contactPhone'] as String?,
                   description: f['description'] as String?,
                 );
@@ -524,10 +544,17 @@ class DashboardRepository {
         ? ((results[offset++].data as List?) ?? const [])
               .map((raw) {
                 final p = Map<String, dynamic>.from(raw as Map);
+                final rawUserStatus = p['status']?.toString().toUpperCase();
+                final userStatus = rawUserStatus == 'BANNED'
+                    ? 'Banned'
+                    : rawUserStatus == 'ACTIVE'
+                    ? 'Active'
+                    : null;
                 return DashboardPerson(
                   p['id'] as int,
                   p['fullName'] as String? ?? '',
                   dashboardRoleName(p['role']),
+                  status: userStatus,
                 );
               })
               .toList(growable: false)
@@ -582,6 +609,13 @@ class DashboardRepository {
                     facilityName:
                         ((b['court'] as Map)['facility'] as Map?)?['name']
                             ?.toString(),
+                    paymentStatus:
+                        b['paymentStatus']?.toString().toUpperCase() ??
+                        'UNPAID',
+                    paidAt: b['paidAt'] is String
+                        ? DateTime.tryParse(b['paidAt'] as String)
+                        : null,
+                    paymentNote: b['paymentNote']?.toString(),
                   );
                 })
                 .toList(growable: false)
@@ -628,9 +662,13 @@ class DashboardRepository {
         (revMap['revenue'] as num?) ??
         (summaryMap['grossBookedRevenue'] as num?);
     final collectedRevenue = revMap['collectedRevenue'] as num?;
-    final totalBookings =
-        (revMap['totalBookings'] as num?)?.toInt() ??
-        (summaryMap['totalBookings'] as num?)?.toInt();
+    final outstandingRevenue = revMap['outstandingRevenue'] as num?;
+    // Admin overview counts all booking states in the selected period.
+    // Revenue overview has its own accounting scope and date boundaries.
+    final totalBookings = role == DashboardRole.admin
+        ? (summaryMap['totalBookings'] as num?)?.toInt()
+        : (revMap['totalBookings'] as num?)?.toInt() ??
+              (summaryMap['totalBookings'] as num?)?.toInt();
     final confirmedBookings = (revMap['confirmedBookings'] as num?)?.toInt();
 
     // Operating hours alone do not account for disabled/unpriced court slots.
@@ -696,6 +734,7 @@ class DashboardRepository {
       dataStatus: dataStatus,
       grossBookedRevenue: grossBookedRevenue,
       collectedRevenue: collectedRevenue,
+      outstandingRevenue: outstandingRevenue,
       totalBookings: totalBookings,
       confirmedBookings: confirmedBookings,
       occupancyRatePercent: occupancyRatePercent,
@@ -707,6 +746,83 @@ class DashboardRepository {
       fromDate: rangeMap['from']?.toString() ?? defaultFrom,
       toDate: rangeMap['to']?.toString() ?? defaultTo,
       facilityId: facilityId,
+    );
+  }
+
+  Future<void> approveBooking(int bookingId) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/bookings/$bookingId/approve',
+      options: Options(extra: {'expectedAuthToken': ?token}),
+    );
+  }
+
+  Future<void> rejectBooking(int bookingId) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/bookings/$bookingId/reject',
+      options: Options(extra: {'expectedAuthToken': ?token}),
+    );
+  }
+
+  Future<void> confirmBookingPayment(
+    int bookingId, {
+    String? paymentNote,
+  }) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/bookings/$bookingId/confirm-payment',
+      data: {
+        if (paymentNote != null && paymentNote.trim().isNotEmpty)
+          'paymentNote': paymentNote.trim(),
+      },
+      options: Options(extra: {'expectedAuthToken': ?token}),
+    );
+  }
+
+  Future<void> banUser(int userId, {String? reason}) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/users/$userId/ban',
+      data: {
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+      options: Options(extra: {'expectedAuthToken': ?token}),
+    );
+  }
+
+  Future<void> unbanUser(int userId) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/users/$userId/unban',
+      options: Options(extra: {'expectedAuthToken': ?token}),
+    );
+  }
+
+  Future<void> createCourtOwner(Map<String, dynamic> data) async {
+    await _dio.post(
+      '/users/court-owners',
+      data: data,
+      options: Options(extra: {'expectedAuthToken': _token()}),
+    );
+  }
+
+  Future<void> approveFacility(int facilityId) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/facilities/$facilityId/approve',
+      options: Options(extra: {'expectedAuthToken': ?token}),
+    );
+  }
+
+  Future<void> rejectFacility(int facilityId, {String? reason}) async {
+    final token = _token();
+    await _dio.patch<Map<String, dynamic>>(
+      '/facilities/$facilityId/reject',
+      data: {
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+      options: Options(extra: {'expectedAuthToken': ?token}),
     );
   }
 }

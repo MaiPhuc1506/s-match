@@ -15,6 +15,7 @@ describe('Google auth (mock provider and Prisma)', () => {
     verify = jest.spyOn(OAuth2Client.prototype, 'verifyIdToken');
     verify.mockResolvedValue({ getPayload: () => identity });
     db = {
+      registrationVerification: { updateMany: jest.fn() },
       googleIdentity: { findUnique: jest.fn(), create: jest.fn() },
       user: { findFirst: jest.fn(), create: jest.fn().mockResolvedValue(user) },
       refreshSession: { create: jest.fn() },

@@ -160,6 +160,17 @@ def finalize_matchmaking(payload: MatchRequestPayload):
             continue
 
         cand_skills = extract_skill_vector(cand.skills, cand.skill, strict=False)
+        # Enforce the requested numeric range before similarity scoring. Never
+        # round a candidate into eligibility or treat an unassessed vector as 5.
+        preferred = user.skill if isinstance(user.skill, dict) else {}
+        minimum = preferred.get("preferred_min", 1)
+        maximum = preferred.get("preferred_max", 5)
+        assessed = (cand_skills is not None and len(cand_skills) == 6
+                    and all(np.isfinite(v) and 1 <= v <= 5 for v in cand_skills))
+        if (minimum != 1 or maximum != 5) and (
+            not assessed or not minimum <= sum(cand_skills) / 6 <= maximum
+        ):
+            continue
         if not cand_skills or len(cand_skills) != 6:
             cand_skills = [3.0] * 6
 

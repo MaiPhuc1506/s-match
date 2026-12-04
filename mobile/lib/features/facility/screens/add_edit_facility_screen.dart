@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 
+import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/core/theme/app_colors.dart';
 
 import '../services/facility_service.dart';
@@ -27,9 +31,56 @@ class _AddEditFacilityScreenState extends State<AddEditFacilityScreen> {
   final _descriptionController = TextEditingController();
 
   bool _isLoading = false;
+  bool _isUploadingPhoto = false;
   LatLng? _location;
+  String? _pendingPhotoPath;
+  String? _uploadedPhotoUrl;
 
   bool get _isEditing => widget.facility != null;
+
+  Future<void> _pickFacilityPhoto() async {
+    if (_isUploadingPhoto) return;
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    if (_isEditing) {
+      setState(() => _isUploadingPhoto = true);
+      final url = await FacilityService.instance.uploadFacilityPhoto(
+        widget.facility!.id,
+        picked.path,
+      );
+      if (!mounted) return;
+      setState(() {
+        _isUploadingPhoto = false;
+        if (url != null) _uploadedPhotoUrl = url;
+      });
+      if (url != null) {
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).invalidate(nearbyCourtsProvider);
+        ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).invalidate(facilityDetailProvider(widget.facility!.id));
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            url != null
+                ? 'Đã tải ảnh cơ sở lên thành công!'
+                : 'Không thể tải ảnh lên. Vui lòng thử lại.',
+          ),
+          backgroundColor: url != null ? AppColors.primary : Colors.red,
+        ),
+      );
+    } else {
+      setState(() => _pendingPhotoPath = picked.path);
+    }
+  }
 
   @override
   void initState() {
@@ -129,6 +180,12 @@ class _AddEditFacilityScreenState extends State<AddEditFacilityScreen> {
             (d) => {'dayOfWeek': d, 'openTime': '06:00', 'closeTime': '22:00'},
           ),
         );
+        if (_pendingPhotoPath != null) {
+          await FacilityService.instance.uploadFacilityPhoto(
+            facilityId,
+            _pendingPhotoPath!,
+          );
+        }
 
         if (!mounted) return;
         setState(() => _isLoading = false);
@@ -315,6 +372,49 @@ class _AddEditFacilityScreenState extends State<AddEditFacilityScreen> {
                 hintText: 'Cụm sân tiêu chuẩn thảm thi đấu Yonex, đèn LED chống lóa...',
                 maxLines: 3,
               ),
+
+              const SizedBox(height: 16),
+              _buildLabel('Ảnh cơ sở'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _isUploadingPhoto ? null : _pickFacilityPhoto,
+                icon: _isUploadingPhoto
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.add_photo_alternate_outlined),
+                label: Text(
+                  _isUploadingPhoto
+                      ? 'Đang tải ảnh lên...'
+                      : 'Chọn ảnh cơ sở từ thư viện',
+                ),
+              ),
+              if (_uploadedPhotoUrl != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    ApiClient.instance.resolveUrl(_uploadedPhotoUrl!),
+                    height: 140,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ] else if (_pendingPhotoPath != null) ...[
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.file(
+                    File(_pendingPhotoPath!),
+                    height: 140,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 32),
 

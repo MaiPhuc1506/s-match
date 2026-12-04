@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../storage/session_store.dart';
 
 class ApiClient {
+  static const String _configuredBaseUrl = String.fromEnvironment('API_BASE_URL');
   static final ApiClient instance = ApiClient._internal();
   late final Dio dio;
   String? _token;
@@ -28,12 +30,33 @@ class ApiClient {
     setToken(null);
   }
 
+  String resolveUrl(String pathOrUrl) {
+    final trimmed = pathOrUrl.trim();
+    if (trimmed.isEmpty) return trimmed;
+    if (trimmed.startsWith('http://') ||
+        trimmed.startsWith('https://') ||
+        trimmed.startsWith('assets/')) {
+      return trimmed;
+    }
+    final base = dio.options.baseUrl.replaceAll(RegExp(r'/$'), '');
+    final suffix = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    return '$base$suffix';
+  }
+
   ApiClient._internal() {
-    // Tự động nhận diện môi trường:
-    // Android Emulator dùng 10.0.2.2, iOS Simulator / macOS dùng localhost
-    final baseUrl = Platform.isAndroid
-        ? 'http://10.0.2.2:3000'
-        : 'http://localhost:3000';
+    final String baseUrl;
+    if (_configuredBaseUrl.isNotEmpty) {
+      baseUrl = _configuredBaseUrl;
+    } else if (kDebugMode) {
+      // Android Emulator dùng 10.0.2.2, iOS Simulator / macOS dùng localhost
+      baseUrl = Platform.isAndroid
+          ? 'http://10.0.2.2:3000'
+          : 'http://localhost:3000';
+    } else {
+      throw StateError(
+        'API_BASE_URL must be configured via --dart-define in release builds.',
+      );
+    }
 
     dio = Dio(
       BaseOptions(

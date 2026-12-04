@@ -100,7 +100,7 @@ describe('Authentication sessions (Prisma mock)', () => {
     const refresh = await tokens.verify(result.refreshToken, 'refresh');
     expect(prisma.user.findFirst).toHaveBeenCalledWith({
       where: { email: { equals: input.email, mode: 'insensitive' } },
-      include: { role: true, googleIdentity: { select: { localPasswordConfirmed: true } } },
+      include: { role: true, registrationVerification: true, googleIdentity: { select: { localPasswordConfirmed: true } } },
     });
     expect(access.sid).toBe(refresh.sid);
     expect(access.sub).toBe(user.id);
@@ -260,6 +260,15 @@ describe('Authentication sessions (Prisma mock)', () => {
     await expect(g.instance.canActivate(g.context)).rejects.toThrow(ForbiddenException);
   });
 
+  it('rejects a BANNED user even on guarded endpoints without @Roles metadata', async () => {
+    const { result } = await login();
+    (user as any).status = 'BANNED';
+    const g = guard();
+    g.request.headers.authorization = `Bearer ${result.accessToken}`;
+    await expect(g.instance.canActivate(g.context)).rejects.toThrow(ForbiddenException);
+    (user as any).status = 'ACTIVE';
+  });
+
   it('rejects access immediately after logout', async () => {
     const { result, claims } = await login();
     await service.logout(user.id, claims.sid);
@@ -312,6 +321,28 @@ describe('Authentication sessions (Prisma mock)', () => {
     await module.close();
     expect(prisma.refreshSession.create).not.toHaveBeenCalled();
   });
+
+  it('rate-limits repeated failed login attempts with 429', async () => {
+    prisma.user.findFirst.mockResolvedValue(null);
+    for (let i = 0; i < 10; i++) {
+      await expect(
+        service.login({ email: 'brute@example.com', password: 'wrong' }),
+      ).rejects.toThrow(UnauthorizedException);
+    }
+    try {
+      await service.login({ email: 'brute@example.com', password: 'wrong' });
+      throw new Error('Expected 429');
+    } catch (err: any) {
+      expect(err.getStatus?.()).toBe(429);
+    }
+  });
+  it('blocks password login until registration verification completes', async () => {
+    (user as any).registrationVerification = { verifiedAt: null };
+    try {
+      await expect(service.login({ email: user.email, password })).rejects.toThrow('Verify your email');
+      expect(prisma.refreshSession.create).not.toHaveBeenCalled();
+    } finally { delete (user as any).registrationVerification; }
+  });
 });
 
 describe('JWT configuration', () => {
@@ -336,4 +367,6 @@ describe('JWT configuration', () => {
       expect((error as Error).message).toContain('must be different');
     }
   });
+
+
 });

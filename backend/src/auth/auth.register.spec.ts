@@ -67,6 +67,7 @@ describe('Register (Prisma mock)', () => {
       email: validInput.email,
       fullName: validInput.fullName,
       phone: validInput.phoneNumber,
+      registrationVerification: { create: {} },
       role: {
         connectOrCreate: {
           where: { name: RoleName.PLAYER },
@@ -76,7 +77,9 @@ describe('Register (Prisma mock)', () => {
     });
     expect(select).toEqual({ id: true, email: true, fullName: true });
     expect(response).toEqual({
-      message: 'Đăng ký thành công',
+      message: 'Check your email to verify your account.',
+      requiresEmailVerification: true,
+      verificationDeliveryPending: false,
       data: {
         id: 42,
         email: validInput.email,

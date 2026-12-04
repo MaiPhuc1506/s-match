@@ -32,7 +32,25 @@ model Role {
   createdAt   DateTime @default(now())
 }
 
+enum UserStatus {
+  ACTIVE
+  BANNED
+}
+
+enum FacilityApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  UNKNOWN
+}
+
 model User {
+  registrationVerification RegistrationVerification?
   id                Int                @id @default(autoincrement())
   googleIdentity    GoogleIdentity?
   email             String             @unique
@@ -41,6 +59,9 @@ model User {
   phone             String?
   roleId            Int
   role              Role               @relation(fields: [roleId], references: [id])
+  status            UserStatus         @default(ACTIVE)
+  bannedAt          DateTime?
+  banReason         String?
   refreshSessions   RefreshSession[]
   passwordRecovery  PasswordRecovery?
   playerProfile     PlayerProfile?
@@ -179,25 +200,33 @@ enum CourtStatus {
   INACTIVE
 }
 model Facility {
-  id             Int              @id @default(autoincrement())
-  ownerId        Int
-  owner          User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name           String
-  address        String
-  latitude       Float?
-  longitude      Float?
-  contactPhone   String?
-  description    String?
-  services       FacilityService[]
-  courts         Court[]
-  operatingHours OperatingHours[]
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  id              Int                    @id @default(autoincrement())
+  ownerId         Int
+  owner           User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name            String
+  address         String
+  latitude        Float?
+  longitude       Float?
+  contactPhone    String?
+  description     String?
+  photos          String[]               @default([])
+  approvalStatus  FacilityApprovalStatus @default(APPROVED)
+  reviewedAt      DateTime?
+  reviewedById    Int?
+  rejectionReason String?
+  services        FacilityService[]
+  courts          Court[]
+  operatingHours  OperatingHours[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
 
   // SMM-40: tra cứu cơ sở theo chủ sân (analytics, danh sách cơ sở của tôi)
   @@index([ownerId])
+  @@index([approvalStatus])
 }
 model Court {
+  number String?
+  description String?
   id         Int         @id @default(autoincrement())
   facilityId Int
   facility   Facility    @relation(fields: [facilityId], references: [id], onDelete: Cascade)
@@ -250,27 +279,32 @@ enum BookingStatus {
   COMPLETED
 }
 model Booking {
-  id          Int           @id @default(autoincrement())
-  userId      Int
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  courtId     Int
-  court       Court         @relation(fields: [courtId], references: [id], onDelete: Cascade)
+  id                   Int           @id @default(autoincrement())
+  userId               Int
+  user                 User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courtId              Int
+  court                Court         @relation(fields: [courtId], references: [id], onDelete: Cascade)
 
-  startTime   DateTime
-  endTime     DateTime
-  totalPrice  Float         @default(0)
-  status      BookingStatus @default(CONFIRMED)
-  note        String?
-  match              Match?
+  startTime            DateTime
+  endTime              DateTime
+  totalPrice           Float         @default(0)
+  status               BookingStatus @default(CONFIRMED)
+  paymentStatus        PaymentStatus @default(UNPAID)
+  paidAt               DateTime?
+  paymentConfirmedById Int?
+  paymentNote          String?
+  note                 String?
+  match                Match?
 
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   @@index([courtId, startTime, endTime])
   @@index([userId])
   // SMM-40: analytics — lọc theo sân + trạng thái + khoảng thời gian, và thống kê toàn hệ thống theo trạng thái + thời gian
   @@index([courtId, status, startTime])
   @@index([status, startTime])
+  @@index([paymentStatus])
 }
 
 //Match Management Models & Enums
@@ -506,4 +540,16 @@ model PasswordRecovery {
   attempts       Int      @default(0)
   resetTokenHash String?
   resetExpiresAt DateTime?
+}
+
+
+/// Absence means a legacy/admin-provisioned/Google account; never label it OTP-verified.
+model RegistrationVerification {
+  userId Int @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash String?
+  expiresAt DateTime?
+  lastSentAt DateTime?
+  attempts Int @default(0)
+  verifiedAt DateTime?
 }

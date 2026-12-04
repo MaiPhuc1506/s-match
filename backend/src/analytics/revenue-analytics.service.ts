@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { BookingStatus, CourtStatus, Prisma } from '@prisma/client';
+import { BookingStatus, CourtStatus, PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '../auth/roles.enum';
 import { AnalyticsQueryDto, RevenueTrendQueryDto } from './dto/analytics-query.dto';
@@ -68,9 +68,20 @@ export class RevenueAnalyticsService {
     ]);
 
     let revenue = 0;
+    let collectedRevenue = 0;
+    let outstandingRevenue = 0;
     let bookedHours = 0;
     for (const booking of bookings) {
       revenue += booking.totalPrice;
+      const paymentStatus = (booking as any).paymentStatus;
+      if (paymentStatus === PaymentStatus.PAID) {
+        collectedRevenue += booking.totalPrice;
+      } else if (
+        paymentStatus === PaymentStatus.UNPAID ||
+        paymentStatus === undefined
+      ) {
+        outstandingRevenue += booking.totalPrice;
+      }
       bookedHours += bookedHoursInRange(booking.startTime, booking.endTime, range);
     }
 
@@ -87,7 +98,8 @@ export class RevenueAnalyticsService {
       facilityId: query.facilityId ?? null,
       revenue: round(revenue),
       grossBookedRevenue: round(revenue),
-      collectedRevenue: null,
+      collectedRevenue: round(collectedRevenue),
+      outstandingRevenue: round(outstandingRevenue),
       totalBookings,
       confirmedBookings,
       byStatus: statusCounts,
@@ -364,7 +376,7 @@ export class RevenueAnalyticsService {
     if (!scope.isGlobal && scope.courts.length === 0) return [];
     return this.prisma.booking.findMany({
       where: { ...this.bookingWindowWhere(scope, start, end), status: { in: REVENUE_STATUSES } },
-      select: { courtId: true, startTime: true, endTime: true, totalPrice: true },
+      select: { courtId: true, startTime: true, endTime: true, totalPrice: true, paymentStatus: true },
     });
   }
 

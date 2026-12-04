@@ -1,27 +1,169 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../auth/services/auth_service.dart';
 import '../../auth/widgets/profile_skill_radar.dart';
 import '../../court_map/widgets/exploration_widgets.dart';
 import '../../match/screens/match_list_screen.dart';
+import '../../match/services/open_match_service.dart';
 import '../models/recommended_player.dart';
 import '../widgets/recommendation_widgets.dart';
 
 class RecommendedPlayerDetailScreen extends StatelessWidget {
-  const RecommendedPlayerDetailScreen({super.key, required this.player});
+  const RecommendedPlayerDetailScreen({
+    super.key,
+    required this.player,
+    this.matchService,
+  });
   final RecommendedPlayer player;
+  final OpenMatchService? matchService;
 
   Future<void> _invite(BuildContext context) async {
-    // Sprint 5 currently invites fixed demo email contacts, not recommended IDs.
-    // Do not imply that a real invitation to this player has been sent.
+    final targetUserId = int.tryParse(player.id);
+    if (targetUserId == null) {
+      _openMatchesFallback(
+        context,
+        'Open Match Organization to manage your matches and send invitations.',
+      );
+      return;
+    }
+
+    final service = matchService ?? OpenMatchService();
+    List<Map<String, dynamic>> myMatches = const [];
+    try {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(child: CircularProgressIndicator()),
+      );
+      myMatches = await service.mine();
+    } on DioException catch (e) {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (!context.mounted) return;
+      final msg =
+          (e.response?.data is Map ? e.response?.data['message'] : null)
+              ?.toString() ??
+          'Unable to load your matches. Please try again.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+      return;
+    } catch (_) {
+      if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to load your matches. Please try again.'),
+        ),
+      );
+      return;
+    }
+    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (!context.mounted) return;
+
+    final currentUserId = int.tryParse(
+      '${AuthService.instance.currentUser?['id'] ?? ''}',
+    );
+    final now = DateTime.now();
+    final eligible = myMatches.where((m) {
+      final status = '${m['status'] ?? ''}'.toUpperCase();
+      final hostId = int.tryParse('${m['hostId'] ?? m['host']?['id'] ?? ''}');
+      final isHost =
+          m['isHost'] == true ||
+          (currentUserId != null && hostId == currentUserId);
+      final start = DateTime.tryParse('${m['startTime'] ?? ''}');
+      final notStarted = start == null || start.isAfter(now);
+      return isHost && status == 'OPEN' && notStarted;
+    }).toList();
+
+    if (eligible.isEmpty) {
+      await _openMatchesFallback(
+        context,
+        'You have no active open matches to invite ${player.displayName} to. Open Matches to create or manage one?',
+      );
+      return;
+    }
+
+    final selectedMatchId = await showModalBottomSheet<int>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Text(
+                'Invite ${player.displayName} to Match',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: eligible.length,
+                itemBuilder: (_, i) {
+                  final m = eligible[i];
+                  final id = int.tryParse('${m['id']}') ?? 0;
+                  final title =
+                      m['title']?.toString() ?? 'Open Match #$id';
+                  final location = m['location']?.toString() ?? '';
+                  return ListTile(
+                    title: Text(title),
+                    subtitle: location.isNotEmpty ? Text(location) : null,
+                    trailing: const Icon(Icons.send_rounded),
+                    onTap: () => Navigator.pop(sheetCtx, id),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (selectedMatchId == null || selectedMatchId <= 0 || !context.mounted) {
+      return;
+    }
+
+    try {
+      await service.invite(selectedMatchId, targetUserId);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Invitation sent to ${player.displayName}.'),
+        ),
+      );
+    } on DioException catch (e) {
+      if (!context.mounted) return;
+      final msg =
+          (e.response?.data is Map ? e.response?.data['message'] : null)
+              ?.toString() ??
+          'Could not send invitation.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not send invitation.')),
+      );
+    }
+  }
+
+  Future<void> _openMatchesFallback(
+    BuildContext context,
+    String message,
+  ) async {
     final chooseMatch = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Invite to Match'),
-        content: const Text(
-          'Open Match Organization to manage your matches. Inviting this recommended player directly is not supported yet.',
-        ),
+        content: Text(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

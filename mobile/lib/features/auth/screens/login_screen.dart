@@ -82,6 +82,18 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _handleAuthResult(AuthResult result) {
+    if (result.requiresEmailVerification) {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => VerifyCodeScreen(
+            email: _emailController.text.trim(),
+            registration: true,
+          ),
+        ),
+      );
+      return;
+    }
+
     if (!result.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -91,6 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       return;
     }
+
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
 
     // Đăng nhập thành công -> Điều hướng theo vai trò
     final role = result.user?['role']?.toString().toUpperCase() ?? 'PLAYER';
@@ -226,26 +240,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     onPressed: _handleGoogleLogin,
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Nút "Continue with SMS"
-                  SocialButton(
-                    text: 'Continue with SMS',
-                    icon: const Icon(
-                      Icons.phone_outlined,
-                      color: AppColors.iconPrimary,
-                      size: 22,
-                    ),
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'SMS login is planned for a future release.',
-                          ),
-                        ),
-                      );
-                    },
                   ),
                   const SizedBox(height: 10),
 

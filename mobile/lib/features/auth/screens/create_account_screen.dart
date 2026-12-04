@@ -1,3 +1,4 @@
+import 'forgot_password_screen.dart';
 import '../../../core/theme/app_motion_widgets.dart';
 
 import 'package:flutter/material.dart';
@@ -76,7 +77,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Court Owner registration is not supported by the current API. Please use an existing Owner account.',
+            'Court Owner accounts are created by the system administrator. Please contact your administrator to request access.',
           ),
         ),
       );
@@ -99,6 +100,18 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         SnackBar(
           content: Text(result.errorMessage ?? 'Đăng ký thất bại'),
           backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (result.requiresEmailVerification) {
+      await AuthService.instance.logout();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => VerifyCodeScreen(email: email, registration: true),
         ),
       );
       return;

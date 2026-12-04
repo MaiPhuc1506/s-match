@@ -24,11 +24,18 @@ const facility = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const booking = (courtId: number, start: string, end: string, totalPrice: number) => ({
+const booking = (
+  courtId: number,
+  start: string,
+  end: string,
+  totalPrice: number,
+  paymentStatus: 'PAID' | 'UNPAID' = 'UNPAID',
+) => ({
   courtId,
   startTime: new Date(start),
   endTime: new Date(end),
   totalPrice,
+  paymentStatus,
 });
 
 describe('RevenueAnalyticsService', () => {
@@ -94,8 +101,8 @@ describe('RevenueAnalyticsService', () => {
   describe('getOverview', () => {
     it('computes revenue, booking counts, cancellation rate and occupancy', async () => {
       prisma.booking.findMany.mockResolvedValue([
-        booking(10, '2026-10-27T01:00:00Z', '2026-10-27T03:00:00Z', 100000),
-        booking(10, '2026-10-28T11:00:00Z', '2026-10-28T13:00:00Z', 200000),
+        booking(10, '2026-10-27T01:00:00Z', '2026-10-27T03:00:00Z', 100000, 'PAID'),
+        booking(10, '2026-10-28T11:00:00Z', '2026-10-28T13:00:00Z', 200000, 'UNPAID'),
       ]);
       prisma.booking.groupBy.mockResolvedValue([
         { status: BookingStatus.CONFIRMED, _count: { _all: 1 } },
@@ -109,7 +116,8 @@ describe('RevenueAnalyticsService', () => {
         range: { from: '2026-10-26', to: '2026-11-01', days: 7 },
         revenue: 300000,
         grossBookedRevenue: 300000,
-        collectedRevenue: null,
+        collectedRevenue: 100000,
+        outstandingRevenue: 200000,
         totalBookings: 3,
         confirmedBookings: 2,
         byStatus: { PENDING: 0, CONFIRMED: 1, CANCELLED: 1, COMPLETED: 1 },
@@ -126,7 +134,8 @@ describe('RevenueAnalyticsService', () => {
       expect(result).toMatchObject({
         revenue: 0,
         grossBookedRevenue: 0,
-        collectedRevenue: null,
+        collectedRevenue: 0,
+        outstandingRevenue: 0,
         cancellationRate: null,
         averageBookingValue: null,
         occupancyRate: 0,

@@ -24,10 +24,18 @@ class _FacilityLocationPickerState extends State<FacilityLocationPicker> {
     _selected = widget.initialLocation;
   }
 
-  Future<void> _drawMarker() async {
+  Future<void> _markerQueue = Future.value();
+
+  void _drawMarker() {
+    _markerQueue = _markerQueue
+        .then((_) => _updateMarker())
+        .catchError((Object _) {});
+  }
+
+  Future<void> _updateMarker() async {
     final controller = _controller;
     final selected = _selected;
-    if (!_ready || controller == null || selected == null) return;
+    if (!mounted || !_ready || controller == null || selected == null) return;
     if (_marker != null) await controller.removeCircle(_marker!);
     _marker = await controller.addCircle(
       CircleOptions(
@@ -47,7 +55,9 @@ class _FacilityLocationPickerState extends State<FacilityLocationPicker> {
       children: [
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('Tap the map to select the facility location.'),
+          child: Text(
+            'Tap to set the map pin. Enter the street address separately in the facility form.',
+          ),
         ),
         Expanded(
           child: MapLibreMap(

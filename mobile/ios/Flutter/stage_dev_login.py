@@ -17,6 +17,6 @@ config = mobile / ".env.dev-quick-login.json"
 if (env["CONFIGURATION"] == "Debug" and env["PLATFORM_NAME"] == "iphonesimulator"
         and (dev or uat) and config.is_file()):
     values = json.loads(config.read_text())
-    keys = ("DEV_PLAYER_1_PASSWORD", "DEV_PLAYER_2_PASSWORD", "DEV_PLAYER_3_PASSWORD", "DEV_OWNER_PASSWORD")
+    keys = ("DEV_PLAYER_1_PASSWORD", "DEV_PLAYER_2_PASSWORD", "DEV_PLAYER_3_PASSWORD", "DEV_OWNER_PASSWORD", "DEV_ADMIN_PASSWORD")
     with os.fdopen(os.open(resource, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as output:
         json.dump({key: values[key] for key in keys if isinstance(values.get(key), str)}, output)

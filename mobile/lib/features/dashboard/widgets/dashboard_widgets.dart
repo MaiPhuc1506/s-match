@@ -126,12 +126,18 @@ class DashboardPill extends StatelessWidget {
     if (status) {
       bg = label == 'Pending'
           ? const Color(0xFFFFF1D6)
-          : label == 'Cancelled' || label == 'Suspended'
+          : label == 'Cancelled' ||
+                label == 'Suspended' ||
+                label == 'Banned' ||
+                label == 'Rejected'
           ? const Color(0xFFFCE6E4)
           : const Color(0xFFE0F3E7);
       fg = label == 'Pending'
           ? const Color(0xFF8A520A)
-          : label == 'Cancelled' || label == 'Suspended'
+          : label == 'Cancelled' ||
+                label == 'Suspended' ||
+                label == 'Banned' ||
+                label == 'Rejected'
           ? const Color(0xFFAD2929)
           : const Color(0xFF087A61);
     }

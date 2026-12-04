@@ -11,11 +11,13 @@ class OwnerFacilitySchedule extends StatefulWidget {
     required this.courts,
     required this.date,
     this.service,
+    this.operatingHours = const [],
   });
 
   final int facilityId;
   final List<Map<String, dynamic>> courts;
   final DateTime date;
+  final List<Map<String, dynamic>> operatingHours;
   final LiveBookingService? service;
 
   @override
@@ -100,14 +102,38 @@ class _OwnerFacilityScheduleState extends State<OwnerFacilitySchedule> {
       );
     }
     if (widget.courts.isEmpty) return const Text('Cơ sở chưa có sân.');
-    final columns =
+    final dailyHours = widget.operatingHours
+        .where((h) => h['dayOfWeek'] == widget.date.weekday % 7)
+        .toList();
+    final columns = <String>[];
+    if (dailyHours.isNotEmpty) {
+      int minutes(String value) {
+        final p = value.split(':').map(int.parse).toList();
+        return p[0] * 60 + p[1];
+      }
+
+      String time(int value) =>
+          '${(value ~/ 60).toString().padLeft(2, '0')}:${(value % 60).toString().padLeft(2, '0')}';
+      final intervals = <String>{};
+      for (final h in dailyHours) {
+        final open = minutes(h['openTime'] as String),
+            close = minutes(h['closeTime'] as String);
+        for (var m = open; m + 30 <= close; m += 30) {
+          intervals.add('${time(m)} – ${time(m + 30)}');
+        }
+      }
+      columns.addAll(intervals.toList()..sort());
+    } else {
+      columns.addAll(
         rows.values
-            .expand((slots) => slots)
+            .expand((s) => s)
             .map(slotTime)
             .whereType<String>()
             .toSet()
             .toList()
-          ..sort();
+          ..sort(),
+      );
+    }
     if (columns.isEmpty) {
       return const Text('Không có khung giờ được cấu hình cho ngày này.');
     }
@@ -183,19 +209,26 @@ class _OwnerFacilityScheduleState extends State<OwnerFacilitySchedule> {
             _legend('Booked', BookingColors.slotBooked),
             _legend('Locked', BookingColors.slotLocked),
             _legend('Event', BookingColors.slotEvent),
+            _legend('Unconfigured', Colors.transparent),
           ],
         ),
         const SizedBox(height: 8),
-        const Text('Lịch chỉ xem · giờ Việt Nam (UTC+7).'),
+        Text(
+          'Read-only · Vietnam time (UTC+7)${dailyHours.isEmpty ? '' : ' · Last interval ends at ${dailyHours.last['closeTime']}'}',
+        ),
       ],
     );
   }
 
   Widget _cell(Map<String, dynamic> court, String time, double width) {
     final id = (court['id'] as num).toInt();
-    final matches = (rows[id] ?? [])
-        .where((slot) => slotTime(slot) == time)
-        .toList();
+    final matches = (rows[id] ?? []).where((slot) {
+      final range = slotTime(slot);
+      if (range == null) return false;
+      final bounds = range.split(' – '), cell = time.split(' – ');
+      return bounds.first.compareTo(cell.first) <= 0 &&
+          bounds.last.compareTo(cell.last) >= 0;
+    }).toList();
     final slot = matches.length == 1 ? matches.single : null;
     final booked = slot?['isBooked'] == true || slot?['status'] == 'BOOKED';
     final event = !booked && slot?['status'] == 'EVENT';

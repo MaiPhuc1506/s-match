@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:mobile/core/network/api_client.dart';
+
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -13,6 +16,23 @@ void main() {
   testWidgets(
     'registered player starts unassessed and retains the quiz after login',
     (tester) async {
+      // Fail before registration unless connected to the isolated Jest mail
+      // harness. This prevents synthetic test users from reaching real Gmail.
+      const captureUrl = String.fromEnvironment('TEST_MAIL_CAPTURE_URL');
+      if (captureUrl.isEmpty) {
+        fail('TEST_MAIL_CAPTURE_URL is required for automated registration');
+      }
+      final capture = Uri.parse(captureUrl);
+      final api = Uri.parse(ApiClient.instance.dio.options.baseUrl);
+      expect(capture.origin, api.origin);
+      expect(api.port, 3102);
+      final mail = Dio();
+      final readiness = await mail.get<Map<String, dynamic>>(captureUrl);
+      expect(readiness.data?['isolatedMail'], isTrue);
+      addTearDown(() async {
+        await mail.post('${api.origin}/__test/finish');
+        mail.close();
+      });
       final frames = <FrameTiming>[];
       SchedulerBinding.instance.addTimingsCallback(frames.addAll);
       addTearDown(
@@ -52,6 +72,22 @@ void main() {
       await tester.enterText(inputs.at(2), secret);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tap(find.text('Create Account'));
+      await waitFor(find.text('Verify Code'));
+      final captured = await mail.get<Map<String, dynamic>>(
+        captureUrl,
+        queryParameters: {'email': email},
+      );
+      final code = captured.data?['code'] as String?;
+      expect(code, hasLength(6));
+      for (var i = 0; i < 6; i++) {
+        await tester.enterText(find.byKey(ValueKey('otp-$i')), code![i]);
+      }
+      await tap(find.text('Verify'));
+      await waitFor(find.text('Log In'));
+      await tester.enterText(find.byType(TextField).at(0), email);
+      await tester.enterText(find.byType(TextField).at(1), secret);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tap(find.text('Log In'));
       await tap(find.text('Continue'));
       await tap(find.text('Profile'));
       await waitFor(find.text(name));

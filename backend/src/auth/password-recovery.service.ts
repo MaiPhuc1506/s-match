@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import * as bcrypt from 'bcrypt';
-import * as nodemailer from 'nodemailer';
+import { sendAuthEmail } from './auth-email';
 
 const generic = { message: 'If the account exists, a verification code has been sent.' };
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -56,8 +56,10 @@ export class PasswordRecoveryService {
       return true;
     });
     if (!created) return generic;
-    const transport = nodemailer.createTransport({ host, port, secure: port === 465, requireTLS: port !== 465, auth: { user, pass }, connectionTimeout: 10000, socketTimeout: 10000 });
-    try { await transport.sendMail({ from, to: account.email, subject: 'S-Match password recovery', text: `Your S-Match verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.` }); } catch { this.logger.error('Password recovery email delivery failed'); } finally { transport.close(); }
+    try {
+      await sendAuthEmail(this.config, account.email, 'S-Match password recovery',
+        `Your S-Match verification code is ${code}. It expires in 10 minutes. If you did not request this, ignore this email.`);
+    } catch { this.logger.error('Password recovery email delivery failed'); }
     return generic;
   }
 

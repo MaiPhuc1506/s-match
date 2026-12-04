@@ -11,12 +11,13 @@ import { CreateCourtDto } from './dto/create-court.dto';
 import { UpdateFacilityDto } from './dto/update-facility.dto';
 import { UpdateCourtDto } from './dto/update-court.dto';
 import { Role } from '../auth/roles.enum';
+import { FacilityApprovalStatus } from '@prisma/client';
 
 @Injectable()
 export class FacilitiesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createFacility(ownerId: number, dto: CreateFacilityDto) {
+  async createFacility(ownerId: number, dto: CreateFacilityDto, userRole?: string) {
     if ((dto.latitude == null) !== (dto.longitude == null)) {
       throw new BadRequestException('Latitude and longitude must be provided together.');
     }
@@ -29,6 +30,10 @@ export class FacilitiesService {
         longitude: dto.longitude,
         contactPhone: dto.contactPhone,
         description: dto.description,
+        approvalStatus:
+          userRole === Role.ADMIN
+            ? FacilityApprovalStatus.APPROVED
+            : FacilityApprovalStatus.PENDING,
       },
     });
   }
@@ -47,6 +52,7 @@ export class FacilitiesService {
 
   async getPublicFacilities() {
     return this.prisma.facility.findMany({
+      where: { approvalStatus: FacilityApprovalStatus.APPROVED },
       include: {
         courts: { include: { timeSlots: true } },
         operatingHours: true,
@@ -54,6 +60,68 @@ export class FacilitiesService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async getAllFacilitiesForAdmin() {
+    return this.prisma.facility.findMany({
+      include: {
+        courts: { include: { timeSlots: true } },
+        operatingHours: true,
+        services: { orderBy: { sortOrder: 'asc' } },
+        owner: { select: { id: true, fullName: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async approveFacility(adminId: number, facilityId: number) {
+    const facility = await this.prisma.facility.findUnique({ where: { id: facilityId } });
+    if (!facility) {
+      throw new NotFoundException(`Không tìm thấy cơ sở với ID ${facilityId}`);
+    }
+    if (facility.approvalStatus !== FacilityApprovalStatus.PENDING) {
+      throw new BadRequestException('Cơ sở này đã được duyệt trước đó.');
+    }
+    return this.prisma.facility.update({
+      where: { id: facilityId, approvalStatus: 'PENDING' },
+      data: {
+        approvalStatus: FacilityApprovalStatus.APPROVED,
+        reviewedAt: new Date(),
+        reviewedById: adminId,
+        rejectionReason: null,
+      },
+    });
+  }
+
+  async rejectFacility(adminId: number, facilityId: number, reason?: string) {
+    if (typeof reason !== 'string' || reason.trim().length < 5 || reason.trim().length > 500) {
+      throw new BadRequestException('Provide a rejection reason of 5–500 characters.');
+    }
+    const facility = await this.prisma.facility.findUnique({ where: { id: facilityId } });
+    if (!facility) {
+      throw new NotFoundException(`Không tìm thấy cơ sở với ID ${facilityId}`);
+    }
+    if (facility.approvalStatus !== FacilityApprovalStatus.PENDING) {
+      throw new BadRequestException('Cơ sở này đã bị từ chối trước đó.');
+    }
+    return this.prisma.facility.update({
+      where: { id: facilityId, approvalStatus: 'PENDING' },
+      data: {
+        approvalStatus: FacilityApprovalStatus.REJECTED,
+        reviewedAt: new Date(),
+        reviewedById: adminId,
+        rejectionReason: reason?.trim() || null,
+      },
+    });
+  }
+
+  async resubmit(ownerId: number, id: number) {
+    const result = await this.prisma.facility.updateMany({
+      where: { id, ownerId, approvalStatus: 'REJECTED' },
+      data: { approvalStatus: 'PENDING', rejectionReason: null, reviewedAt: null, reviewedById: null },
+    });
+    if (!result.count) throw new BadRequestException('Only your rejected facility can be resubmitted.');
+    return { message: 'Submitted for review' };
   }
 
   async getFacilityById(id: number) {
@@ -90,6 +158,8 @@ export class FacilitiesService {
       data: {
         facilityId,
         name: dto.name,
+        number: dto.number,
+        description: dto.description,
         courtType: dto.courtType || 'INDOOR',
         status: dto.status || 'ACTIVE',
       },
@@ -180,6 +250,8 @@ export class FacilitiesService {
     return this.prisma.court.update({
       where: { id: courtId },
       data: {
+        ...(dto.number !== undefined && { number: dto.number }),
+        ...(dto.description !== undefined && { description: dto.description }),
         ...(dto.name !== undefined && { name: dto.name }),
         ...(dto.courtType !== undefined && { courtType: dto.courtType }),
         ...(dto.status !== undefined && { status: dto.status }),
