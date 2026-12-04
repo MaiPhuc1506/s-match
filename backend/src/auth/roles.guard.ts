@@ -40,7 +40,7 @@ export class RolesGuard implements CanActivate {
         userId: true,
         expiresAt: true,
         revokedAt: true,
-        user: { select: { id: true, email: true, role: { select: { name: true } } } },
+        user: { select: { id: true, email: true, status: true, registrationVerification: { select: { verifiedAt: true } }, role: { select: { name: true } } } },
       },
     });
     if (
@@ -49,6 +49,12 @@ export class RolesGuard implements CanActivate {
       !Object.values(Role).includes(session.user.role?.name as Role)
     ) {
       throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
+    }
+    if (session.user.registrationVerification && !session.user.registrationVerification.verifiedAt) {
+      throw new ForbiddenException('Verify your email before accessing this feature.');
+    }
+    if (session.user.status === 'BANNED') {
+      throw new ForbiddenException('Tài khoản của bạn đã bị khóa bởi quản trị viên');
     }
     request.user = { ...payload, email: session.user.email, role: session.user.role.name };
     if (requiredRoles && !requiredRoles.includes(request.user.role)) {

@@ -32,12 +32,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('history distinguishes unobserved dimensions from legacy stars', (tester) async {
+  testWidgets('history distinguishes unobserved dimensions from legacy stars', (
+    tester,
+  ) async {
     const player = FeedbackPlayer('7', 'Teammate', '');
     Widget card(Map<String, int?> observations) => Scaffold(
-      body: FeedbackReviewCard(entry: TeammateFeedback(
-        player: player, stars: 5, review: 'Good game', skillRatings: observations,
-      )),
+      body: FeedbackReviewCard(
+        entry: TeammateFeedback(
+          player: player,
+          stars: 5,
+          review: 'Good game',
+          skillRatings: observations,
+        ),
+      ),
     );
     await mount(tester, card({'smash': 4}));
     expect(find.text('Smash · 4'), findsOneWidget);
@@ -59,6 +66,42 @@ void main() {
     expect(repo.received, isEmpty);
     expect(() => repo.submit('sample', entries), throwsStateError);
     expect(() => repo.submit('other', [entries.first]), throwsArgumentError);
+  });
+
+  testWidgets('skill selection retains all six values and Not Observed', (
+    tester,
+  ) async {
+    final repo = FeedbackRepository(delay: Duration.zero, withSamples: false);
+    final match = FeedbackMatch(
+      id: 'sample',
+      title: 'Test match',
+      location: '',
+      mode: 'SINGLES',
+      time: '',
+      players: const [FeedbackPlayer('2', 'Teammate', '')],
+    );
+    await mount(
+      tester,
+      FeedbackFormScreen(repository: repo, match: match, matchId: 'sample'),
+    );
+    final field = find.byKey(const ValueKey('feedback-skill-0-smash'));
+    await tester.ensureVisible(field);
+    await tester.pumpAndSettle();
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    for (final value in ['Not Observed', '1', '2', '3', '4', '5']) {
+      expect(find.text(value).hitTestable(), findsWidgets);
+    }
+    await tester.tap(find.text('4').hitTestable().last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<int>>(field).value, 4);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not Observed').hitTestable().last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<DropdownButton<int>>(field).value, 0);
+    expect(find.byType(DropdownButton<int>), findsNWidgets(6));
+    expect(tester.takeException(), isNull);
   });
 
   test('demo comments have distinct content, dates and a consistent rating summary', () {
@@ -98,19 +141,11 @@ void main() {
   });
 
   testWidgets(
-    'Live Feedback opens demo explicitly and Back preserves the empty live history',
+    'Live Feedback preserves empty live history without obsolete demo shortcut',
     (tester) async {
       final live = _EmptyLiveFeedback();
       await mount(tester, RatingHistoryScreen(repository: live));
-      expect(find.text('Demo feedback · Not saved to server'), findsNothing);
-      expect(live.received, isEmpty);
-      await tester.tap(find.text('View demo feedback'));
-      await tester.pumpAndSettle();
-      expect(find.text('Demo feedback · Not saved to server'), findsOneWidget);
-      expect(find.text('4.7'), findsOneWidget);
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
-      expect(find.text('View demo feedback'), findsOneWidget);
+      expect(find.text('View demo feedback'), findsNothing);
       expect(find.text('Demo feedback · Not saved to server'), findsNothing);
       expect(live.received, isEmpty);
       expect(tester.takeException(), isNull);

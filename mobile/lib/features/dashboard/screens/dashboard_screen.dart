@@ -217,6 +217,104 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
+  Future<void> _createCourtOwner() async {
+    if (widget.preview || !await _canOpenManagement() || !mounted) return;
+    final name = TextEditingController(),
+        email = TextEditingController(),
+        password = TextEditingController();
+    final form = GlobalKey<FormState>();
+    var saving = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
+            title: const Text('Create Court Owner'),
+            content: SingleChildScrollView(
+              child: Form(
+                key: form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextFormField(
+                      controller: name,
+                      enabled: !saving,
+                      decoration: const InputDecoration(labelText: 'Full name'),
+                      validator: (v) =>
+                          v == null || v.trim().isEmpty ? 'Required' : null,
+                    ),
+                    TextFormField(
+                      controller: email,
+                      enabled: !saving,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(labelText: 'Email'),
+                      validator: (v) => v == null || !v.contains('@')
+                          ? 'Enter an email'
+                          : null,
+                    ),
+                    TextFormField(
+                      controller: password,
+                      enabled: !saving,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password'),
+                      validator: (v) => v == null || v.length < 6
+                          ? 'At least 6 characters'
+                          : null,
+                    ),
+                    if (error != null) Text(error!),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (!form.currentState!.validate()) return;
+                        update(() {
+                          saving = true;
+                          error = null;
+                        });
+                        try {
+                          await ref
+                              .read(dashboardRepositoryProvider)
+                              .createCourtOwner({
+                                'fullName': name.text.trim(),
+                                'email': email.text.trim(),
+                                'password': password.text,
+                              });
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          _reload();
+                        } catch (_) {
+                          if (ctx.mounted) {
+                            update(() {
+                              saving = false;
+                              error = 'Unable to create owner. Check email, password and connection.';
+                            });
+                          }
+                        }
+                      },
+                child: Text(saving ? 'Saving…' : 'Create'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    name.dispose();
+    email.dispose();
+    password.dispose();
+  }
+
   Future<void> _facilityDetail(DashboardFacility f) async {
     if (widget.preview) {
       await _info(
@@ -226,6 +324,92 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       return;
     }
     if (!await _canOpenManagement() || !mounted) return;
+    if (p.admin) {
+      final options = <String>[
+        if (f.status == 'Pending') ...['Approve Facility', 'Reject Facility'],
+        'View Facility Details',
+      ];
+      final action = await dashboardOptions(
+        context,
+        p,
+        f.name,
+        options,
+        subtitle:
+            '${f.courts} courts · ${f.status ?? 'Approved'}\n${f.address}',
+      );
+      if (!mounted || action == null) return;
+      if (action == 'Approve Facility' || action == 'Reject Facility') {
+        final approving = action == 'Approve Facility';
+        final reason = TextEditingController();
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(approving ? 'Approve Facility?' : 'Reject Facility?'),
+            content: approving
+                ? Text(
+                    approving
+                        ? 'Make "${f.name}" visible to players on Map and Explore?'
+                        : 'Hide "${f.name}" from public player discovery?',
+                  )
+                : TextField(
+                    controller: reason,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      labelText: 'Rejection reason (5–500 characters)',
+                    ),
+                  ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: approving
+                      ? p.brand
+                      : const Color(0xFFAD2929),
+                ),
+                onPressed: () {
+                  if (approving || reason.text.trim().length >= 5) {
+                    Navigator.pop(ctx, true);
+                  }
+                },
+                child: Text(approving ? 'Approve' : 'Reject'),
+              ),
+            ],
+          ),
+        );
+        final reasonText = reason.text.trim();
+        reason.dispose();
+        if (confirmed != true || !mounted) return;
+        try {
+          final repo = ref.read(dashboardRepositoryProvider);
+          if (approving) {
+            await repo.approveFacility(f.id);
+          } else {
+            await repo.rejectFacility(f.id, reason: reasonText);
+          }
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                approving ? 'Facility approved.' : 'Facility rejected.',
+              ),
+            ),
+          );
+          _reload();
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Could not update facility status.'),
+              ),
+            );
+          }
+        }
+        return;
+      }
+    }
     await Navigator.push(
       context,
       AppMotion.route(
@@ -243,6 +427,71 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
     );
     if (mounted) _reload();
+  }
+
+  Future<void> _manageUser(DashboardPerson u, {required bool preview}) async {
+    if (preview) {
+      await _info(
+        u.name,
+        '${_owners ? 'Court Owner' : 'Player'}${u.status == null ? '' : ' · ${u.status}'}\nUI preview only.',
+      );
+      return;
+    }
+    final isBanned = u.status == 'Banned';
+    final actionLabel = isBanned ? 'Unban User' : 'Ban User';
+    final action = await dashboardOptions(
+      context,
+      p,
+      u.name,
+      [actionLabel],
+      subtitle:
+          '${_owners ? 'Court Owner' : 'Player'} · ${u.status ?? 'Active'}',
+    );
+    if (action != actionLabel || !mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isBanned ? 'Unban User?' : 'Ban User?'),
+        content: Text(
+          isBanned
+              ? 'Restore access for ${u.name}?'
+              : 'Ban ${u.name}? Active sessions will be revoked immediately.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: isBanned ? p.brand : const Color(0xFFAD2929),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(isBanned ? 'Unban' : 'Ban'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final repo = ref.read(dashboardRepositoryProvider);
+      if (isBanned) {
+        await repo.unbanUser(u.id);
+      } else {
+        await repo.banUser(u.id);
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(isBanned ? 'User unbanned.' : 'User banned.')),
+      );
+      _reload();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update user status.')),
+        );
+      }
+    }
   }
 
   Future<void> _addFacility() async {
@@ -490,13 +739,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           if (p.admin && (_tab == 1 || _tab == 2))
             DashboardControl(
-              label: _tab == 1 ? 'Add User' : 'Add Facility',
-              onTap: _tab == 1
-                  ? () => _info(
-                      'Add User',
-                      'Account provisioning is not exposed by the current API. No account will be created.',
-                    )
-                  : _addFacility,
+              label: _tab == 1 ? 'Create Court Owner' : 'Add Facility',
+              onTap: _tab == 1 ? _createCourtOwner : _addFacility,
               child: DashboardAsset(
                 'users.imgIconPlus',
                 size: 22,
@@ -849,6 +1093,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ? 'Confirmed & completed booking value · $_period'
             : '↑ 12.8% vs last month · This Month',
       ),
+      if (live) ...[
+        _gap(),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DashboardMetric(
+                'Collected',
+                _compactCurrency(analytics?.collectedRevenue),
+                'Paid bookings · $_period',
+                palette: p,
+                icon: 'metric.value',
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DashboardMetric(
+                'Outstanding',
+                _compactCurrency(analytics?.outstandingRevenue),
+                'Unpaid bookings · $_period',
+                palette: p,
+                icon: 'owner.imgIconCalendar',
+                compact: true,
+              ),
+            ),
+          ],
+        ),
+      ],
       _gap(),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -885,6 +1158,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       _gap(),
+      if (live) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DashboardMetric(
+                'Collected',
+                _compactCurrency(analytics?.collectedRevenue),
+                'Paid · $_period',
+                palette: p,
+                icon: 'metric.value',
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DashboardMetric(
+                'Outstanding',
+                _compactCurrency(analytics?.outstandingRevenue),
+                'Unpaid · $_period',
+                palette: p,
+                icon: 'owner.imgIconCalendar',
+                compact: true,
+              ),
+            ),
+          ],
+        ),
+        _gap(),
+      ],
       DashboardTrendChart(
         palette: p,
         period: _period,
@@ -895,7 +1197,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _gap(),
       _note(
         live
-            ? 'Live analytics · gross booked value from confirmed/completed bookings. Collected payment revenue is unavailable.'
+            ? 'Live analytics · gross booked, collected and outstanding revenue from confirmed/completed bookings.'
             : 'Demo figures · illustrative booking value, occupancy and trends. No real payments processed.',
       ),
     ];
@@ -974,6 +1276,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       _gap(),
+      if (live) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DashboardMetric(
+                'Collected',
+                _compactCurrency(analytics?.collectedRevenue),
+                'Paid · $_adminPeriod',
+                palette: p,
+                icon: 'metric.value',
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DashboardMetric(
+                'Outstanding',
+                _compactCurrency(analytics?.outstandingRevenue),
+                'Unpaid · $_adminPeriod',
+                palette: p,
+                icon: 'owner.imgIconCalendar',
+                compact: true,
+              ),
+            ),
+          ],
+        ),
+        _gap(),
+      ],
       DashboardTrendChart(
         palette: p,
         period: _adminPeriod,
@@ -1047,6 +1378,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       _gap(),
+      if (live) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DashboardMetric(
+                'Collected',
+                _compactCurrency(analytics?.collectedRevenue),
+                'Paid · $_period',
+                palette: p,
+                icon: 'metric.value',
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DashboardMetric(
+                'Outstanding',
+                _compactCurrency(analytics?.outstandingRevenue),
+                'Unpaid · $_period',
+                palette: p,
+                icon: 'owner.imgIconCalendar',
+                compact: true,
+              ),
+            ),
+          ],
+        ),
+        _gap(),
+      ],
       DashboardTrendChart(
         palette: p,
         period: _period,
@@ -1071,6 +1431,35 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return [
       DashboardSelector(_adminPeriod, palette: p, onTap: _periodPicker),
       _gap(),
+      if (live) ...[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: DashboardMetric(
+                'Collected',
+                _compactCurrency(analytics?.collectedRevenue),
+                'Paid · $_period',
+                palette: p,
+                icon: 'metric.value',
+                compact: true,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DashboardMetric(
+                'Outstanding',
+                _compactCurrency(analytics?.outstandingRevenue),
+                'Unpaid · $_period',
+                palette: p,
+                icon: 'owner.imgIconCalendar',
+                compact: true,
+              ),
+            ),
+          ],
+        ),
+        _gap(),
+      ],
       DashboardTrendChart(
         palette: p,
         period: _adminPeriod,
@@ -1179,13 +1568,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     ];
   }
 
-  void _openBooking(DashboardBooking booking, {required bool preview}) =>
-      Navigator.push(
-        context,
-        AppMotion.route(
-          OwnerBookingDetailScreen(booking: booking, preview: preview),
-        ),
-      );
+  void _openBooking(DashboardBooking booking, {required bool preview}) {
+    Navigator.push<bool>(
+      context,
+      AppMotion.route(
+        OwnerBookingDetailScreen(booking: booking, preview: preview),
+      ),
+    ).then((changed) {
+      if (changed == true && mounted) {
+        _reload();
+      }
+    });
+  }
 
   Widget _bookingCard(
     DashboardBooking b, {
@@ -1221,8 +1615,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
           const SizedBox(width: 6),
           Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (!compact) DashboardPill(b.status, palette: p, status: true),
+              if (!compact && b.status != 'Cancelled') ...[
+                _gap(4),
+                DashboardPill(
+                  b.paymentStatus == 'PAID'
+                      ? 'Paid'
+                      : b.paymentStatus == 'UNKNOWN'
+                      ? 'Not tracked'
+                      : 'Unpaid',
+                  palette: p,
+                  status: true,
+                ),
+              ],
               _gap(4),
               DashboardAsset('bookings.imgIconRight', size: 16),
             ],
@@ -1260,10 +1667,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           DashboardCard(
             palette: p,
             padding: const EdgeInsets.all(14),
-            onTap: () => _info(
-              u.name,
-              '${_owners ? 'Court Owner' : 'Player'}${u.status == null ? '' : ' · ${u.status}'}\n${data.preview ? 'UI preview only.' : 'The API provides name and role only. Status editing is unavailable.'}',
-            ),
+            onTap: () => _manageUser(u, preview: data.preview),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 60),
               child: Row(
@@ -1328,7 +1732,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       _note(
-        data.preview ? 'UI preview · sample users.' : 'Live users · status and administrative write operations are not exposed by the API.',
+        data.preview
+            ? 'UI preview · sample users.'
+            : 'Tap a user to Ban or Unban their account.',
       ),
     ];
   }
@@ -1350,7 +1756,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
     return [
       _filters(
-        ['All', 'Pending', 'Inactive'].map(filterLabel).toList(),
+        (data.preview
+                ? ['All', 'Pending', 'Inactive']
+                : ['All', 'Pending', 'Approved', 'Rejected'])
+            .map(filterLabel)
+            .toList(),
         filterLabel(_facilityFilter),
         (v) => setState(() => _facilityFilter = v.split(' ').first),
       ),
@@ -1414,7 +1824,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ],
       ),
       _note(
-        data.preview ? 'UI preview · sample facilities.' : 'Live facilities · facility photos and approval status are not supplied by the API. A reference thumbnail is shown.',
+        data.preview
+            ? 'UI preview · sample facilities.'
+            : 'Tap a facility to Approve, Reject, or view details.',
       ),
     ];
   }
@@ -1615,7 +2027,7 @@ class _HatchPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class OwnerBookingDetailScreen extends StatelessWidget {
+class OwnerBookingDetailScreen extends ConsumerStatefulWidget {
   const OwnerBookingDetailScreen({
     super.key,
     required this.booking,
@@ -1623,6 +2035,136 @@ class OwnerBookingDetailScreen extends StatelessWidget {
   });
   final DashboardBooking booking;
   final bool preview;
+  @override
+  ConsumerState<OwnerBookingDetailScreen> createState() =>
+      _OwnerBookingDetailScreenState();
+}
+
+class _OwnerBookingDetailScreenState
+    extends ConsumerState<OwnerBookingDetailScreen> {
+  late String _bookingStatus = widget.booking.status;
+  late String _paymentStatus = widget.booking.paymentStatus;
+  bool _confirming = false;
+  bool _reviewing = false;
+  bool _changed = false;
+
+  DashboardBooking get booking => widget.booking;
+  bool get preview => widget.preview;
+
+  Future<void> _reviewBooking(
+    DashboardPalette p, {
+    required bool approve,
+  }) async {
+    final bookingId = booking.id;
+    if (bookingId == null || _reviewing) return;
+    if (!approve) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Reject Booking Request?'),
+          content: Text(
+            'Reject ${booking.court} (${booking.player}) and release this time slot?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.red.shade700,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Reject'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    setState(() => _reviewing = true);
+    try {
+      final repo = ref.read(dashboardRepositoryProvider);
+      if (approve) {
+        await repo.approveBooking(bookingId);
+      } else {
+        await repo.rejectBooking(bookingId);
+      }
+      if (!mounted) return;
+      setState(() {
+        _bookingStatus = approve ? 'Confirmed' : 'Cancelled';
+        _changed = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            approve ? 'Booking approved as CONFIRMED.' : 'Booking rejected.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not update booking status. Refresh and try again.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _reviewing = false);
+    }
+  }
+
+  Future<void> _confirmPayment(DashboardPalette p) async {
+    final bookingId = booking.id;
+    if (bookingId == null || _confirming) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm Payment Received?'),
+        content: Text(
+          'Mark ${booking.total} for ${booking.court} (${booking.player}) as PAID?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: p.brand),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm Paid'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _confirming = true);
+    try {
+      await ref
+          .read(dashboardRepositoryProvider)
+          .confirmBookingPayment(bookingId);
+      if (!mounted) return;
+      setState(() {
+        _paymentStatus = 'PAID';
+        _changed = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Payment confirmed as PAID.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not confirm payment. Refresh and try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     const p = DashboardPalette(DashboardRole.owner);
@@ -1633,133 +2175,248 @@ class OwnerBookingDetailScreen extends StatelessWidget {
     final duration = booking.startTime != null && booking.endTime != null
         ? booking.endTime!.difference(booking.startTime!).inMinutes
         : null;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        backgroundColor: p.background,
-        appBar: AppBar(
-          centerTitle: false,
+    final isPending = _bookingStatus.toLowerCase() == 'pending';
+    final isCancelled = _bookingStatus.toLowerCase() == 'cancelled';
+    final canReviewPending = !preview && booking.id != null && isPending;
+    final canConfirmPayment =
+        !preview &&
+        booking.id != null &&
+        !isPending &&
+        !isCancelled &&
+        _paymentStatus != 'PAID';
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) Navigator.pop(context, _changed);
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark,
+        child: Scaffold(
           backgroundColor: p.background,
-          surfaceTintColor: Colors.transparent,
-          toolbarHeight: 60,
-          titleSpacing: 6,
-          title: Text(
-            'Booking Details',
-            style: p.text(20, weight: FontWeight.w600),
+          appBar: AppBar(
+            centerTitle: false,
+            backgroundColor: p.background,
+            surfaceTintColor: Colors.transparent,
+            toolbarHeight: 60,
+            titleSpacing: 6,
+            title: Text(
+              'Booking Details',
+              style: p.text(20, weight: FontWeight.w600),
+            ),
+            leading: DashboardControl(
+              label: 'Back',
+              onTap: () => Navigator.pop(context, _changed),
+              child: DashboardAsset('detail.imgIconBack', size: 22),
+            ),
           ),
-          leading: DashboardControl(
-            label: 'Back',
-            onTap: () => Navigator.pop(context),
-            child: DashboardAsset('detail.imgIconBack', size: 22),
-          ),
-        ),
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  height: 150,
-                  child: Stack(
-                    fit: StackFit.expand,
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: SizedBox(
+                    height: 150,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (preview)
+                          Image.asset(
+                            dashboardAssets['detail.imgCourtReusedPhotograph']!,
+                            fit: BoxFit.cover,
+                          )
+                        else
+                          ColoredBox(color: p.brand),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Color(0x9905644F)],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          left: 20,
+                          bottom: 16,
+                          child: Text(
+                            booking.court,
+                            style: p.text(
+                              24,
+                              weight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DashboardCard(
+                  palette: p,
+                  child: Column(
                     children: [
-                      if (preview)
-                        Image.asset(
-                          dashboardAssets['detail.imgCourtReusedPhotograph']!,
-                          fit: BoxFit.cover,
-                        )
-                      else
-                        ColoredBox(color: p.brand),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, Color(0x9905644F)],
+                      for (final row in [
+                        ('detail.imgIconCalendar', dateText),
+                        (
+                          'detail.imgIconClock',
+                          '${booking.time}${duration == null ? '' : ' · $duration min'}',
+                        ),
+                        ('detail.imgVector', booking.player),
+                        if (booking.facilityName != null)
+                          ('facility', booking.facilityName!),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Row(
+                            children: [
+                              if (row.$1 == 'facility')
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 18,
+                                  color: p.brand,
+                                )
+                              else
+                                DashboardAsset(row.$1, size: 18),
+                              const SizedBox(width: 12),
+                              Expanded(child: Text(row.$2, style: p.text(13))),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(child: Text('Booking Status', style: p.text(14))),
+                    DashboardPill(_bookingStatus, palette: p, status: true),
+                  ],
+                ),
+                if (!isCancelled) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Payment Status', style: p.text(14)),
+                      ),
+                      DashboardPill(
+                        _paymentStatus == 'PAID'
+                            ? 'Paid'
+                            : _paymentStatus == 'UNKNOWN'
+                            ? 'Not tracked'
+                            : 'Unpaid',
+                        palette: p,
+                        status: true,
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Total',
+                        style: p.text(14, weight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      booking.total,
+                      style: p.text(20, weight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                if (canReviewPending) ...[
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.red.shade700,
+                              side: BorderSide(color: Colors.red.shade700),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _reviewing
+                                ? null
+                                : () => _reviewBooking(p, approve: false),
+                            child: const Text('Reject'),
                           ),
                         ),
                       ),
-                      Positioned(
-                        left: 20,
-                        bottom: 16,
-                        child: Text(
-                          booking.court,
-                          style: p.text(
-                            24,
-                            weight: FontWeight.w700,
-                            color: Colors.white,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.brand,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: _reviewing
+                                ? null
+                                : () => _reviewBooking(p, approve: true),
+                            child: _reviewing
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text('Approve Booking'),
                           ),
                         ),
                       ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              DashboardCard(
-                palette: p,
-                child: Column(
-                  children: [
-                    for (final row in [
-                      ('detail.imgIconCalendar', dateText),
-                      (
-                        'detail.imgIconClock',
-                        '${booking.time}${duration == null ? '' : ' · $duration min'}',
-                      ),
-                      ('detail.imgVector', booking.player),
-                      if (booking.facilityName != null)
-                        ('facility', booking.facilityName!),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        child: Row(
-                          children: [
-                            if (row.$1 == 'facility')
-                              Icon(
-                                Icons.location_on_outlined,
-                                size: 18,
-                                color: p.brand,
-                              )
-                            else
-                              DashboardAsset(row.$1, size: 18),
-                            const SizedBox(width: 12),
-                            Expanded(child: Text(row.$2, style: p.text(13))),
-                          ],
+                ],
+                if (canConfirmPayment) ...[
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: p.brand,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(child: Text('Booking Status', style: p.text(14))),
-                  DashboardPill(booking.status, palette: p, status: true),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Total',
-                      style: p.text(14, weight: FontWeight.w600),
+                      onPressed: _confirming ? null : () => _confirmPayment(p),
+                      child: _confirming
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Confirm Payment Received'),
                     ),
                   ),
-                  Text(
-                    booking.total,
-                    style: p.text(20, weight: FontWeight.w700),
-                  ),
                 ],
-              ),
-              const SizedBox(height: 20),
-              Text(
-                preview ? 'UI preview · sample booking.' : 'Booking details are read-only.',
-                style: p.text(11, color: p.muted),
-              ),
-            ],
+                const SizedBox(height: 20),
+                Text(
+                  preview
+                      ? 'UI preview · sample booking.'
+                      : _paymentStatus == 'PAID'
+                      ? 'Payment confirmed at court.'
+                      : 'Confirm payment when the player pays at court.',
+                  style: p.text(11, color: p.muted),
+                ),
+              ],
+            ),
           ),
         ),
       ),

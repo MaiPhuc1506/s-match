@@ -65,6 +65,9 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
             description: facility['description'] as String?,
             latitude: (facility['latitude'] as num?)?.toDouble(),
             longitude: (facility['longitude'] as num?)?.toDouble(),
+            photos:
+                (facility['photos'] as List?)?.whereType<String>().toList() ??
+                const [],
           );
         }).toList();
       }

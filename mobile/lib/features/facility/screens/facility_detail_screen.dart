@@ -1,7 +1,6 @@
 import '../../../core/theme/app_motion_widgets.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -12,6 +11,7 @@ import '../widgets/facility_card.dart';
 import 'add_edit_court_screen.dart';
 import 'add_edit_facility_screen.dart';
 import 'operating_hours_screen.dart';
+import '../widgets/court_slot_dialog.dart';
 
 class FacilityDetailScreen extends StatefulWidget {
   final FacilityCardItem facility;
@@ -30,6 +30,7 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
   late int _courtCount;
   late String _operatingHoursText;
   List<Map<String, dynamic>> _operatingHours = [];
+  String? _approvalStatus, _rejectionReason;
   List<Map<String, dynamic>> _courts = [];
   int? _updatingSlotId;
   final Set<int> _expandedCourtIds = {};
@@ -62,6 +63,9 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
     longitude:
         (_details?['longitude'] as num?)?.toDouble() ??
         widget.facility.longitude,
+    photos:
+        (_details?['photos'] as List?)?.whereType<String>().toList() ??
+        widget.facility.photos,
   );
 
   @override
@@ -100,6 +104,8 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
             .toList();
         _courtCount = _courts.length;
       }
+      _approvalStatus = data['approvalStatus'] as String?;
+      _rejectionReason = data['rejectionReason'] as String?;
       if (data['operatingHours'] is List) {
         _operatingHours = (data['operatingHours'] as List)
             .whereType<Map>()
@@ -212,15 +218,10 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
           children: [
             SizedBox(
               height: 118,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Opacity(
-                  opacity: .22,
-                  child: SvgPicture.asset(
-                    'assets/icons/sprint4_court_pattern.svg',
-                    fit: BoxFit.contain,
-                  ),
-                ),
+              width: double.infinity,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: FacilityCover(facility: _currentFacility),
               ),
             ),
             const SizedBox(height: 2),
@@ -257,6 +258,7 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
                 OwnerFacilitySchedule(
                   facilityId: widget.facility.id,
                   courts: _courts,
+                  operatingHours: _operatingHours,
                   date: _selectedDate,
                 ),
             ] else ...[
@@ -358,9 +360,39 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
                 (a, b) => '${a['startTime']}'.compareTo('${b['startTime']}'),
               );
           return Card(
+            color: Colors.white,
+            elevation: 0,
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: AppColors.border),
+            ),
             child: ExpansionTile(
               key: ValueKey('manage-court-$courtId'),
-              title: Text('${court['name']} · ${court['status']}'),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              iconColor: AppColors.primary,
+              collapsedIconColor: AppColors.textSecondary,
+              title: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '${court['name']}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    '${court['status']}',
+                    style: GoogleFonts.plusJakartaSans(
+                      fontSize: 11,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
+              ),
               onExpansionChanged: (expanded) => setState(() {
                 if (expanded) {
                   _expandedCourtIds.add(courtId);
@@ -369,6 +401,10 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
                 }
               }),
               children: [
+                if (court['number'] != null && court['number'] != '')
+                  Text('Court number: ${court['number']}'),
+                if (court['description'] != null && court['description'] != '')
+                  Text(court['description'].toString()),
                 if (_expandedCourtIds.contains(courtId)) ...[
                   Wrap(
                     spacing: 4,
@@ -393,6 +429,10 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
                         onPressed: () => _addTimeSlot(courtId),
                         child: const Text('Add Slot'),
                       ),
+                      TextButton(
+                        onPressed: () => _deleteCourt(court),
+                        child: const Text('Delete Court'),
+                      ),
                     ],
                   ),
                   if (slots.isEmpty)
@@ -405,7 +445,7 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
                     return ListTile(
                       title: Text('${slot['startTime']}–${slot['endTime']}'),
                       subtitle: Text(
-                        '${slot['price']} VND · theo thứ trong tuần',
+                        '${formatFacilityMoney((slot['price'] as num).toDouble())} · total range price',
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -460,114 +500,71 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
     );
   }
 
-  Future<void> _addTimeSlot(int courtId) async {
-    final startController = TextEditingController(text: '17:00');
-    final endController = TextEditingController(text: '17:30');
-    final priceController = TextEditingController(text: '40000');
-    var day = _selectedDate.weekday % 7;
-    final route = DialogRoute<bool>(
+  Future<void> _deleteCourt(Map court) async {
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, updateDialog) => AlertDialog(
-          title: const Text('Add Time Slot'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<int>(
-                  initialValue: day,
-                  decoration: const InputDecoration(
-                    labelText: 'Ngày trong tuần',
-                  ),
-                  items: List.generate(
-                    7,
-                    (index) => DropdownMenuItem(
-                      value: index,
-                      child: Text(index == 0 ? 'Chủ Nhật' : 'Thứ ${index + 1}'),
-                    ),
-                  ),
-                  onChanged: (value) => updateDialog(() => day = value ?? day),
-                ),
-                TextField(
-                  controller: startController,
-                  decoration: const InputDecoration(
-                    labelText: 'Bắt đầu (HH:mm)',
-                  ),
-                ),
-                TextField(
-                  controller: endController,
-                  decoration: const InputDecoration(
-                    labelText: 'Kết thúc (HH:mm)',
-                  ),
-                ),
-                TextField(
-                  controller: priceController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Giá (VND)'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Hủy'),
-            ),
-            TextButton(
-              onPressed: () async {
-                final start = startController.text.trim();
-                final end = endController.text.trim();
-                final price = double.tryParse(priceController.text.trim());
-                final pattern = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
-                if (!pattern.hasMatch(start) ||
-                    !pattern.hasMatch(end) ||
-                    start.compareTo(end) >= 0 ||
-                    price == null ||
-                    price < 0) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(content: Text('Kiểm tra giờ HH:mm và giá')),
-                  );
-                  return;
-                }
-                final success = await FacilityService.instance.addTimeSlot(
-                  facilityId: widget.facility.id,
-                  courtId: courtId,
-                  dayOfWeek: day,
-                  startTime: start,
-                  endTime: end,
-                  price: price,
-                );
-                if (!dialogContext.mounted) return;
-                if (success) {
-                  Navigator.pop(dialogContext, true);
-                } else {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Không thêm được slot. Kiểm tra giờ mở cửa hoặc slot trùng.',
-                      ),
-                    ),
-                  );
-                }
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Court?'),
+        content: Text(
+          'Delete "${court['name']}"? Courts with booking history must be maintained or deactivated instead.',
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
-    final saved = await Navigator.of(context, rootNavigator: true).push(route);
-    await route.completed;
-    startController.dispose();
-    endController.dispose();
-    priceController.dispose();
-    if (saved == true && mounted) _loadFacilityData();
+    if (confirmed != true || !mounted) return;
+    final error = await FacilityService.instance.deleteCourt(
+      widget.facility.id,
+      (court['id'] as num).toInt(),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(error ?? 'Court deleted.')));
+    if (error == null) await _loadFacilityData();
+  }
+
+  Future<void> _addTimeSlot(int courtId) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CourtSlotDialog(
+        facilityId: widget.facility.id,
+        courtId: courtId,
+        date: _selectedDate,
+        hours: _operatingHours,
+        onSaved: _loadFacilityData,
+        slots:
+            (_courts.firstWhere((c) => c['id'] == courtId)['timeSlots']
+                        as List? ??
+                    [])
+                .whereType<Map>()
+                .toList(),
+      ),
+    );
   }
 
   Future<void> _editTimeSlotPrice(int courtId, Map slot) async {
     final current = slot['price'];
     if (current is! num) return;
-    final controller = TextEditingController(text: current.toString());
+    int minutes(String text) {
+      final p = text.split(':').map(int.parse).toList();
+      return p[0] * 60 + p[1];
+    }
+
+    final duration =
+        minutes(slot['endTime'] as String) -
+        minutes(slot['startTime'] as String);
+    if (duration <= 0) return;
+    final originalInput = (current * 60 / duration).toString();
+    final controller = TextEditingController(text: originalInput);
     var saving = false;
     final route = DialogRoute<bool>(
       context: context,
@@ -577,24 +574,28 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
           canPop: !saving,
           child: AlertDialog(
             title: const Text('Edit slot price'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  '${slot['startTime']}–${slot['endTime']} · theo thứ trong tuần',
-                ),
-                const SizedBox(height: 8),
-                const Text('Giá áp dụng cho lượt đặt mới; đơn cũ giữ nguyên.'),
-                TextField(
-                  controller: controller,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${slot['startTime']}–${slot['endTime']} · theo thứ trong tuần',
                   ),
-                  decoration: const InputDecoration(
-                    labelText: 'Giá khung giờ (VND)',
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Giá áp dụng cho lượt đặt mới; đơn cũ giữ nguyên.',
                   ),
-                ),
-              ],
+                  TextField(
+                    controller: controller,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Hourly price (VND/hour)',
+                    ),
+                  ),
+                ],
+              ),
             ),
             actions: [
               TextButton(
@@ -622,7 +623,9 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
                               facilityId: widget.facility.id,
                               courtId: courtId,
                               slotId: (slot['id'] as num).toInt(),
-                              price: price,
+                              price: controller.text == originalInput
+                                  ? current.toDouble()
+                                  : price * duration / 60,
                             );
                         if (!dialogContext.mounted) return;
                         if (success) {
@@ -649,6 +652,19 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
     if (saved == true && mounted) await _loadFacilityData();
   }
 
+  Future<void> _resubmit() async {
+    try {
+      await FacilityService.instance.resubmitFacility(widget.facility.id);
+      if (mounted) await _loadFacilityData();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to submit for review.')),
+        );
+      }
+    }
+  }
+
   Widget _buildHeroCard() {
     return Container(
       width: double.infinity,
@@ -660,6 +676,14 @@ class _FacilityDetailScreenState extends State<FacilityDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_approvalStatus != null) Text('Approval: $_approvalStatus'),
+          if (_rejectionReason != null) Text(_rejectionReason!),
+          if (_approvalStatus == 'REJECTED')
+            TextButton(
+              onPressed: _resubmit,
+              child: const Text('Submit for review'),
+            ),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

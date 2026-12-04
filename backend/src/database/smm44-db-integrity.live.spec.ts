@@ -14,6 +14,7 @@ import { haversineKm } from '../candidates/geo.util';
 // Phần "seed data" chỉ ĐỌC dữ liệu do prisma/seed.ts + prisma/seed-smm44.ts tạo.
 const enabled = process.env.RUN_DB_LIVE === '1';
 const live = enabled ? describe : describe.skip;
+const liveSeeded = enabled && process.env.SMM44_SEEDED === '1' ? describe : describe.skip;
 const livePostgis = enabled && process.env.SMM44_POSTGIS === '1' ? describe : describe.skip;
 
 const TOWN = [
@@ -334,12 +335,44 @@ live('SMM-44 Database integrity (real PostgreSQL)', () => {
   });
 
   // -------------------------------------------------------------------------
-  describe('5. Seed data (read-only; needs prisma/seed.ts + prisma/seed-smm44.ts)', () => {
+  describe('5. Core DB & Owner Isolation (always active on live DB)', () => {
     it('has the three roles', async () => {
       const roles = await prisma.role.findMany();
       expect(roles.map((r) => r.name).sort()).toEqual([RoleName.ADMIN, RoleName.COURT_OWNER, RoleName.PLAYER].sort());
     });
 
+    it('contains no overlapping active bookings anywhere in the database', async () => {
+      const rows = await prisma.$queryRaw<{ n: bigint }[]>`
+        SELECT count(*) AS n
+        FROM "Booking" a JOIN "Booking" b
+          ON a."courtId" = b."courtId" AND a."id" < b."id"
+         AND a."status" IN ('PENDING','CONFIRMED') AND b."status" IN ('PENDING','CONFIRMED')
+         AND a."startTime" < b."endTime" AND a."endTime" > b."startTime"`;
+      expect(Number(rows[0].n)).toBe(0);
+    });
+
+    it('keeps owner data isolated: isolated fixture owners see disjoint facilities and bookings', async () => {
+      const ownerA = await makeUser('iso-owner-a', RoleName.COURT_OWNER);
+      const ownerB = await makeUser('iso-owner-b', RoleName.COURT_OWNER);
+      const playerIso = await makeUser('iso-player', RoleName.PLAYER);
+      const facA = await prisma.facility.create({ data: { name: `${tag}-facA`, address: 'Da Nang', ownerId: ownerA.id } });
+      const facB = await prisma.facility.create({ data: { name: `${tag}-facB`, address: 'Da Nang', ownerId: ownerB.id } });
+      const courtA = await prisma.court.create({ data: { name: 'Court A', facilityId: facA.id } });
+      const courtB = await prisma.court.create({ data: { name: 'Court B', facilityId: facB.id } });
+      const isoDay = nextDay();
+      await book(courtA.id, at(isoDay, '08:00'), at(isoDay, '09:00'), BookingStatus.CONFIRMED, playerIso.id);
+      await book(courtB.id, at(isoDay, '09:00'), at(isoDay, '10:00'), BookingStatus.CONFIRMED, playerIso.id);
+
+      const rowsA = await prisma.booking.findMany({ where: { court: { facility: { ownerId: ownerA.id } } } });
+      const rowsB = await prisma.booking.findMany({ where: { court: { facility: { ownerId: ownerB.id } } } });
+      expect(rowsA).toHaveLength(1);
+      expect(rowsB).toHaveLength(1);
+      expect(rowsA[0].courtId).toBe(courtA.id);
+      expect(rowsB[0].courtId).toBe(courtB.id);
+    });
+  });
+
+  liveSeeded('5b. Clean SMM-44 Seed data (opt-in SMM44_SEEDED=1)', () => {
     it('has demo admin, owners and player accounts', async () => {
       const emails = ['admin@smatch.dev', 'owner@smatch.dev', 'owner2@smatch.dev', 'player@smatch.dev'];
       const users = await prisma.user.findMany({ where: { email: { in: emails } }, include: { role: true } });
@@ -407,16 +440,6 @@ live('SMM-44 Database integrity (real PostgreSQL)', () => {
         expect(hosts).toHaveLength(1);
         expect(hosts[0].status).toBe('ACCEPTED');
       }
-    });
-
-    it('contains no overlapping active bookings anywhere in the database', async () => {
-      const rows = await prisma.$queryRaw<{ n: bigint }[]>`
-        SELECT count(*) AS n
-        FROM "Booking" a JOIN "Booking" b
-          ON a."courtId" = b."courtId" AND a."id" < b."id"
-         AND a."status" IN ('PENDING','CONFIRMED') AND b."status" IN ('PENDING','CONFIRMED')
-         AND a."startTime" < b."endTime" AND a."endTime" > b."startTime"`;
-      expect(Number(rows[0].n)).toBe(0);
     });
 
     it('keeps owner data isolated: owner revenue sets are disjoint and match the 6-4 split', async () => {

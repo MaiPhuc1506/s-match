@@ -40,6 +40,8 @@ class _AddEditCourtScreenState extends State<AddEditCourtScreen> {
     final court = widget.court;
     if (court != null) {
       _nameController.text = court['name'] as String? ?? '';
+      _numberController.text = court['number'] as String? ?? '';
+      _descriptionController.text = court['description'] as String? ?? '';
       _courtType = (court['courtType'] as String? ?? 'INDOOR') == 'OUTDOOR'
           ? 'Outdoor'
           : 'Indoor';
@@ -246,12 +248,16 @@ class _AddEditCourtScreenState extends State<AddEditCourtScreen> {
                                 name: name,
                                 courtType: _courtType,
                                 status: _status,
+                                number: _numberController.text.trim(),
+                                description: _descriptionController.text.trim(),
                               )
                             : await FacilityService.instance.addCourt(
                                 facilityId: widget.facilityId,
                                 name: name,
                                 courtType: _courtType,
                                 status: _status,
+                                number: _numberController.text.trim(),
+                                description: _descriptionController.text.trim(),
                               );
 
                         if (!context.mounted) return;
@@ -259,11 +265,7 @@ class _AddEditCourtScreenState extends State<AddEditCourtScreen> {
 
                         if (success) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Court saved. Court number and description are UI-only until supported by the API.',
-                              ),
-                            ),
+                            const SnackBar(content: Text('Court saved.')),
                           );
                           Navigator.of(context).pop(true);
                         } else {

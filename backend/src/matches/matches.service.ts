@@ -5,6 +5,8 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateMatchDto } from './dto/create-match.dto';
@@ -28,8 +30,42 @@ export interface MatchActor {
 }
 
 @Injectable()
-export class MatchesService {
+export class MatchesService implements OnModuleInit, OnModuleDestroy {
+  private lifecycleTimer?: ReturnType<typeof setInterval>;
+
   constructor(private readonly prisma: PrismaService) {}
+
+  onModuleInit() {
+    if (process.env.NODE_ENV !== 'test') {
+      this.lifecycleTimer = setInterval(() => {
+        void this.transitionDueMatchesToInProgress().catch(() => undefined);
+      }, 60_000);
+      this.lifecycleTimer.unref();
+    }
+  }
+
+  onModuleDestroy() {
+    if (this.lifecycleTimer) {
+      clearInterval(this.lifecycleTimer);
+      this.lifecycleTimer = undefined;
+    }
+  }
+
+  /**
+   * Automatically transitions active OPEN/FULL matches whose startTime has arrived
+   * (and endTime has not yet passed) to IN_PROGRESS. Idempotent and concurrency-safe.
+   */
+  async transitionDueMatchesToInProgress(now: Date = new Date()): Promise<number> {
+    const updated = await this.prisma.match.updateMany({
+      where: {
+        status: { in: [MatchState.OPEN, MatchState.FULL] },
+        startTime: { lte: now },
+        endTime: { gt: now },
+      },
+      data: { status: MatchState.IN_PROGRESS },
+    });
+    return updated.count;
+  }
 
   private async requireEligibleSkill(db: Prisma.TransactionClient, userId: number, min: number, max: number) {
     // An unrestricted 1–5 match also accepts players without an assessment.

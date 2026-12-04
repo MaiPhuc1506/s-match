@@ -8,9 +8,10 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { OperatingHoursService } from '../facilities/operating-hours.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { ConfirmPaymentDto } from './dto/confirm-payment.dto';
 import { GetAnalyticsQueryDto } from '../analytics/dto/get-analytics-query.dto';
 import { vietnamTime } from './booking-time';
-import { BookingStatus, Prisma } from '@prisma/client';
+import { BookingStatus, PaymentStatus, Prisma } from '@prisma/client';
 
 export const DEFAULT_HOURLY_PRICE = 80000;
 
@@ -75,6 +76,9 @@ export class BookingsService {
       }
       if (dto.facilityId !== undefined && court.facilityId !== dto.facilityId) {
         throw new BadRequestException('Sân không thuộc cơ sở đã chọn');
+      }
+      if (court.facility.approvalStatus !== 'APPROVED') {
+        throw new ForbiddenException('Facility is not approved for booking');
       }
       if (court.status !== 'ACTIVE') {
         throw new BadRequestException('Sân hiện đang bảo trì hoặc ngừng hoạt động');
@@ -143,7 +147,7 @@ export class BookingsService {
           endTime: end,
           totalPrice,
           note: dto.note,
-          status: BookingStatus.CONFIRMED,
+          status: BookingStatus.PENDING,
         },
         include: {
           court: {
@@ -274,6 +278,114 @@ export class BookingsService {
         court: true,
       },
     });
+    });
+  }
+
+  async confirmPayment(
+    id: number,
+    currentUserId: number,
+    currentUserRole: string,
+    dto?: ConfirmPaymentDto,
+  ) {
+    return this.prisma.$transaction(async (db) => {
+      await db.$queryRaw`SELECT id FROM "Booking" WHERE id = ${id} FOR UPDATE`;
+      const booking = await db.booking.findUnique({
+        where: { id },
+        include: {
+          court: { include: { facility: true } },
+          user: { select: { id: true, fullName: true } },
+        },
+      });
+
+      if (!booking) {
+        throw new NotFoundException(`Không tìm thấy đơn đặt sân ID ${id}`);
+      }
+
+      const isOwner = booking.court.facility.ownerId === currentUserId;
+      const isAdmin = currentUserRole === 'ADMIN';
+      if (!isOwner && !isAdmin) {
+        throw new ForbiddenException('Bạn không có quyền xác nhận thanh toán cho đơn đặt sân này');
+      }
+
+      if (booking.status === BookingStatus.CANCELLED) {
+        throw new BadRequestException('Không thể xác nhận thanh toán cho đơn đặt sân đã hủy');
+      }
+
+      if (booking.status === BookingStatus.PENDING) {
+        throw new BadRequestException('Đơn đặt sân đang chờ duyệt, vui lòng duyệt đơn trước khi xác nhận thanh toán');
+      }
+
+      if (booking.paymentStatus === PaymentStatus.PAID) {
+        throw new ConflictException('Đơn đặt sân này đã được xác nhận thanh toán trước đó');
+      }
+
+      const note = dto?.paymentNote?.trim();
+      return db.booking.update({
+        where: { id },
+        data: {
+          paymentStatus: PaymentStatus.PAID,
+          paidAt: new Date(),
+          paymentConfirmedById: currentUserId,
+          ...(note ? { paymentNote: note } : {}),
+        },
+        include: {
+          court: { include: { facility: true } },
+          user: { select: { id: true, fullName: true } },
+        },
+      });
+    });
+  }
+
+  async approveBooking(id: number, currentUserId: number, currentUserRole: string) {
+    return this.reviewPendingBooking(id, currentUserId, currentUserRole, BookingStatus.CONFIRMED);
+  }
+
+  async rejectBooking(id: number, currentUserId: number, currentUserRole: string) {
+    return this.reviewPendingBooking(id, currentUserId, currentUserRole, BookingStatus.CANCELLED);
+  }
+
+  private async reviewPendingBooking(
+    id: number,
+    currentUserId: number,
+    currentUserRole: string,
+    targetStatus: BookingStatus,
+  ) {
+    return this.prisma.$transaction(async (db) => {
+      await db.$queryRaw`SELECT id FROM "Booking" WHERE id = ${id} FOR UPDATE`;
+      const booking = await db.booking.findUnique({
+        where: { id },
+        include: {
+          court: { include: { facility: true } },
+          user: { select: { id: true, fullName: true } },
+        },
+      });
+
+      if (!booking) {
+        throw new NotFoundException(`Không tìm thấy đơn đặt sân ID ${id}`);
+      }
+
+      const isOwner = booking.court.facility.ownerId === currentUserId;
+      const isAdmin = currentUserRole === 'ADMIN';
+      if (!isOwner && !isAdmin) {
+        throw new ForbiddenException('Bạn không có quyền duyệt đơn đặt sân này');
+      }
+
+      if (booking.status === BookingStatus.CONFIRMED && targetStatus === BookingStatus.CONFIRMED) {
+        throw new ConflictException('Đơn đặt sân này đã được duyệt trước đó');
+      }
+
+      if (booking.status !== BookingStatus.PENDING) {
+        throw new BadRequestException('Chỉ có thể xử lý đơn đặt sân đang ở trạng thái chờ duyệt');
+      }
+
+      return db.booking.update({
+        where: { id },
+        data: { status: targetStatus },
+        include: {
+          court: { include: { facility: true } },
+          user: { select: { id: true, fullName: true } },
+        },
+      });
     });
   }
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../auth/widgets/primary_button.dart';
 import '../../court_map/screens/find_players_map_screen.dart';
@@ -136,7 +137,7 @@ class RecommendationAvatar extends StatelessWidget {
       );
     } else if (player.avatarUrl != null) {
       image = Image.network(
-        player.avatarUrl!,
+        ApiClient.instance.resolveUrl(player.avatarUrl!),
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => fallback,
       );

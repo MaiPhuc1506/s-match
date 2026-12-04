@@ -28,6 +28,8 @@ class OpenMatchService {
   }
 
   Future<void> request(int id) async => _dio.post('/open-matches/$id/join');
+  Future<void> invite(int matchId, int targetUserId) async =>
+      _dio.post('/matches/$matchId/invite', data: {'targetUserId': targetUserId});
   Future<void> invitation(int id, bool accept) async =>
       _dio.patch('/matches/$id/invitations/${accept ? 'accept' : 'reject'}');
   Future<void> leave(int id) async => _dio.patch('/open-matches/$id/leave');

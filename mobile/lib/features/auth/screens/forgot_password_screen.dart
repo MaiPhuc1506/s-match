@@ -1,3 +1,4 @@
+import 'login_screen.dart';
 import '../../../core/theme/app_motion_widgets.dart';
 
 import 'dart:async';
@@ -91,7 +92,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 }
 
 class VerifyCodeScreen extends StatefulWidget {
-  const VerifyCodeScreen({super.key, this.email = ''});
+  const VerifyCodeScreen({
+    super.key,
+    this.email = '',
+    this.registration = false,
+  });
+  final bool registration;
   final String email;
   @override
   State<VerifyCodeScreen> createState() => _VerifyCodeScreenState();
@@ -155,9 +161,22 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
       });
       try {
         final response = await ApiClient.instance.dio.post(
-          '/auth/password-recovery/verify',
+          widget.registration
+              ? '/auth/email-verification/verify'
+              : '/auth/password-recovery/verify',
           data: {'email': widget.email, 'code': code},
         );
+        if (widget.registration) {
+          if (!context.mounted) return;
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const LoginScreen()),
+            (_) => false,
+          );
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Email verified. Please sign in.')),
+          );
+          return;
+        }
         final token = (response.data as Map)['resetToken'];
         if (token is! String || token.isEmpty) throw const FormatException();
         if (!context.mounted) return;
@@ -230,7 +249,9 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
                 });
                 try {
                   await ApiClient.instance.dio.post(
-                    '/auth/password-recovery/request',
+                    widget.registration
+                        ? '/auth/email-verification/request'
+                        : '/auth/password-recovery/request',
                     data: {'email': widget.email},
                     options: Options(
                       receiveTimeout: const Duration(seconds: 30),

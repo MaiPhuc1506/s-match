@@ -1,4 +1,5 @@
-import { Body, Controller, Post, Get, UseGuards, Req } from '@nestjs/common';
+import { PasswordRecoveryService } from './password-recovery.service';
+import { Body, Controller, Post, Get, UseGuards, Req, Optional } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -12,13 +13,14 @@ import { GoogleLoginDto } from './dto/google-login.dto.js';
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService, @Optional() private readonly recovery?: PasswordRecoveryService) {}
 
   @Post('register')
   @ApiOperation({ summary: 'Đăng ký tài khoản người dùng' })
   @ApiResponse({ status: 201, description: 'Đăng ký tài khoản thành công.' })
   @ApiResponse({ status: 400, description: 'Email đã được sử dụng hoặc dữ liệu không hợp lệ.' })
-  register(@Body() registerDto: RegisterDto) {
+  register(@Body() registerDto: RegisterDto, @Req() req?: any) {
+    this.recovery?.limit('registration:' + req?.ip, 'request');
     return this.authService.register(registerDto);
   }
 

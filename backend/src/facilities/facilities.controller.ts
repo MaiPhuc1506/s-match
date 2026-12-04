@@ -1,3 +1,4 @@
+import { FacilityReadGuard } from './facility-read.guard';
 import {
   Body,
   Controller,
@@ -41,7 +42,38 @@ export class FacilitiesController {
   @ApiResponse({ status: 403, description: 'Không có quyền (Chỉ COURT_OWNER/ADMIN).' })
   createFacility(@Req() req: any, @Body() dto: CreateFacilityDto) {
     const ownerId = Number(req.user.sub);
-    return this.facilitiesService.createFacility(ownerId, dto);
+    return this.facilitiesService.createFacility(ownerId, dto, req.user.role);
+  }
+
+  @Get('admin/all')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Admin lấy toàn bộ cơ sở kèm trạng thái duyệt' })
+  getAllFacilitiesForAdmin() {
+    return this.facilitiesService.getAllFacilitiesForAdmin();
+  }
+
+  @Patch(':id/approve')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Admin duyệt cơ sở (APPROVED)' })
+  approveFacility(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.facilitiesService.approveFacility(Number(req.user.sub), id);
+  }
+
+  @Patch(':id/reject')
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Admin từ chối cơ sở (REJECTED)' })
+  rejectFacility(
+    @Req() req: any,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body?: { reason?: string },
+  ) {
+    return this.facilitiesService.rejectFacility(Number(req.user.sub), id, body?.reason);
   }
 
   @Get('my')
@@ -62,11 +94,19 @@ export class FacilitiesController {
   }
 
   @Get(':id')
+  @UseGuards(FacilityReadGuard)
   @ApiOperation({ summary: 'Xem chi tiết cơ sở và danh sách sân con (Public)' })
   @ApiResponse({ status: 200, description: 'Thông tin chi tiết cơ sở.' })
   @ApiResponse({ status: 404, description: 'Không tìm thấy cơ sở.' })
   getFacilityById(@Param('id', ParseIntPipe) id: number) {
     return this.facilitiesService.getFacilityById(id);
+  }
+
+  @Patch(':id/resubmit')
+  @UseGuards(RolesGuard)
+  @Roles(Role.OWNER)
+  resubmit(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.facilitiesService.resubmit(Number(req.user.sub), id);
   }
 
   @Patch(':id')

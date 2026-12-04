@@ -412,6 +412,8 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                 statusText:
                     booking.source?['status']?.toString() ??
                     booking.status.name,
+                paymentStatusText:
+                    booking.source?['paymentStatus']?.toString(),
                 readOnly: widget.live || widget.demoBookings != null,
               ),
               name: '/booking-detail-preview',

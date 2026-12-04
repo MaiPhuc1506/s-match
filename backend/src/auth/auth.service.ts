@@ -1,21 +1,65 @@
+import { RegistrationVerificationService } from './registration-verification.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { Injectable, UnauthorizedException, BadRequestException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Optional,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'node:crypto';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
-import { Prisma, RoleName } from '@prisma/client';
+import { Prisma, RoleName, UserStatus } from '@prisma/client';
 import { AuthTokensService } from './auth-tokens.service';
 import { OAuth2Client } from 'google-auth-library';
 
 const google = new OAuth2Client();
+const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILED_LOGIN_ATTEMPTS = 10;
 
 @Injectable()
 export class AuthService {
+  private readonly failedLoginAttempts = new Map<string, number[]>();
+
   constructor(
-  private readonly prisma: PrismaService,
-  private readonly tokens: AuthTokensService,
-) {}
+    private readonly prisma: PrismaService,
+    private readonly tokens: AuthTokensService,
+    @Optional() private readonly verification?: RegistrationVerificationService,
+  ) {}
+
+  private assertLoginNotRateLimited(email: string, now = Date.now()) {
+    const recent = (this.failedLoginAttempts.get(email) ?? []).filter(
+      (ts) => now - ts < LOGIN_RATE_LIMIT_WINDOW_MS,
+    );
+    if (recent.length > 0) {
+      this.failedLoginAttempts.set(email, recent);
+    } else {
+      this.failedLoginAttempts.delete(email);
+    }
+    if (recent.length >= MAX_FAILED_LOGIN_ATTEMPTS) {
+      throw new HttpException(
+        'Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau 15 phút.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  private recordFailedLoginAttempt(email: string, now = Date.now()) {
+    if (this.failedLoginAttempts.size > 5000) {
+      this.failedLoginAttempts.clear();
+    }
+    const recent = (this.failedLoginAttempts.get(email) ?? []).filter(
+      (ts) => now - ts < LOGIN_RATE_LIMIT_WINDOW_MS,
+    );
+    recent.push(now);
+    this.failedLoginAttempts.set(email, recent);
+  }
 
   async register(registerDto: RegisterDto) {
     const email = registerDto.email.trim().toLowerCase();
@@ -33,6 +77,7 @@ export class AuthService {
       const newUser = await this.prisma.user.create({
         data: {
           email,
+          registrationVerification: { create: {} },
           password: hashedPassword,
           fullName: registerDto.fullName,
           phone: registerDto.phoneNumber,
@@ -46,8 +91,13 @@ export class AuthService {
         select: { id: true, email: true, fullName: true },
       });
 
+      let verificationDeliveryPending = false;
+      try { await this.verification?.request(email); }
+      catch { verificationDeliveryPending = true; }
       return {
-        message: 'Đăng ký thành công',
+        requiresEmailVerification: true,
+        verificationDeliveryPending,
+        message: 'Check your email to verify your account.',
         data: {
           id: newUser.id,
           email: newUser.email,
@@ -71,19 +121,33 @@ export class AuthService {
   }
 
   async login(loginDto: LoginDto) {
+  const email = loginDto.email.trim().toLowerCase();
+  this.assertLoginNotRateLimited(email);
+
   const user = await this.prisma.user.findFirst({
-    where: { email: { equals: loginDto.email.trim().toLowerCase(), mode: 'insensitive' } },
-    include: { role: true, googleIdentity: { select: { localPasswordConfirmed: true } } },
+    where: { email: { equals: email, mode: 'insensitive' } },
+    include: { role: true, registrationVerification: true, googleIdentity: { select: { localPasswordConfirmed: true } } },
   });
 
   if (!user) {
+    this.recordFailedLoginAttempt(email);
     throw new UnauthorizedException('Sai email hoặc mật khẩu');
   }
 
   const isPasswordValid = await bcrypt.compare(loginDto.password, user.password);
   if (!isPasswordValid) {
+    this.recordFailedLoginAttempt(email);
     throw new UnauthorizedException('Sai email hoặc mật khẩu');
   }
+
+  if (user.status === UserStatus.BANNED) {
+    throw new ForbiddenException('Tài khoản của bạn đã bị khóa bởi quản trị viên');
+  }
+
+  if (user.registrationVerification && !user.registrationVerification.verifiedAt) {
+    throw new ForbiddenException({ code: 'EMAIL_VERIFICATION_REQUIRED', message: 'Verify your email before signing in.' });
+  }
+  this.failedLoginAttempts.delete(email);
 
   if (user.googleIdentity?.localPasswordConfirmed === false) {
     await this.prisma.googleIdentity.update({ where: { userId: user.id }, data: { localPasswordConfirmed: true } });
@@ -124,6 +188,13 @@ export class AuthService {
         if (!user) throw new ConflictException('Sign in to the existing account before linking Google');
       }
     }
+    if (user.status === UserStatus.BANNED) {
+      throw new ForbiddenException('Tài khoản của bạn đã bị khóa bởi quản trị viên');
+    }
+    await this.prisma.registrationVerification.updateMany({
+      where: { userId: user.id, verifiedAt: null },
+      data: { verifiedAt: new Date(), codeHash: null, expiresAt: null },
+    });
     return {
       ...(await this.issueSession(user)),
       needsOnboarding: (await this.prisma.googleIdentity.findUnique({
@@ -197,9 +268,9 @@ export class AuthService {
     const payload = await this.tokens.verify(refreshToken, 'refresh');
     const session = await this.prisma.refreshSession.findUnique({
       where: { id: payload.sid },
-      include: { user: { select: { id: true, email: true, role: { select: { name: true } } } } },
+      include: { user: { select: { id: true, email: true, role: { select: { name: true } }, registrationVerification: true } } },
     });
-    if (!session || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) {
+    if (!session || (session.user?.registrationVerification && !session.user.registrationVerification.verifiedAt) || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) {
       throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
     }
     if (!this.tokens.matchesRefreshHash(refreshToken, session.refreshTokenHash)) {

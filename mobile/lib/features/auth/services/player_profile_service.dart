@@ -9,6 +9,7 @@ class OwnPlayerProfile {
   const OwnPlayerProfile({
     required this.fullName,
     required this.bio,
+    this.avatarUrl,
     this.playingArea,
     this.latitude,
     this.longitude,
@@ -19,6 +20,7 @@ class OwnPlayerProfile {
   });
   final String fullName;
   final String bio;
+  final String? avatarUrl;
   final String? playingArea;
   final double? latitude;
   final double? longitude;
@@ -41,6 +43,7 @@ class OwnPlayerProfile {
     return OwnPlayerProfile(
       fullName: json['fullName'] as String,
       bio: bio as String? ?? '',
+      avatarUrl: rawProfile['avatarUrl'] as String?,
       playingArea: rawProfile['playingArea'] as String?,
       latitude: (rawProfile['latitude'] as num?)?.toDouble(),
       longitude: (rawProfile['longitude'] as num?)?.toDouble(),
@@ -67,6 +70,41 @@ class PlayerProfileService {
   final _client = ApiClient.instance;
 
   Future<OwnPlayerProfile> getMyProfile() => _request();
+
+  Future<String> uploadAvatar(String filePath) async {
+    final token = _client.token;
+    if (token == null || token.isEmpty) {
+      throw const PlayerProfileException(
+        'Vui lòng đăng nhập để tải ảnh đại diện lên.',
+      );
+    }
+    try {
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(filePath),
+      });
+      final response = await _client.dio.post(
+        '/uploads/avatar',
+        data: formData,
+        options: Options(
+          contentType: 'multipart/form-data',
+          extra: {'expectedAuthToken': token},
+        ),
+      );
+      final data = response.data;
+      if (data is Map && data['avatarUrl'] is String) {
+        return data['avatarUrl'] as String;
+      }
+      throw const PlayerProfileException('Máy chủ không trả về URL ảnh đại diện.');
+    } on DioException catch (error) {
+      final body = error.response?.data;
+      final message = body is Map && body['message'] != null
+          ? (body['message'] is List
+                ? (body['message'] as List).join(', ')
+                : body['message'].toString())
+          : 'Không thể tải ảnh đại diện lên.';
+      throw PlayerProfileException(message);
+    }
+  }
 
   Future<OwnPlayerProfile> updateMyProfile({
     required String fullName,

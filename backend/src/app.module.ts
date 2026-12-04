@@ -16,6 +16,7 @@ import { RecommendationHistoryModule } from './recommendation-history/recommenda
 import { RatingsModule } from './ratings/ratings.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { AiModule } from './ai/ai.module';
+import { UploadsModule } from './uploads/uploads.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -33,6 +34,7 @@ import { AiModule } from './ai/ai.module';
     RatingsModule,
     AnalyticsModule,
     AiModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

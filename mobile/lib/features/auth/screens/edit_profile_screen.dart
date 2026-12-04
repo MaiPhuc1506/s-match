@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../widgets/sprint2_presentation.dart';
 import '../widgets/playing_area_picker.dart';
@@ -46,8 +47,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   OwnPlayerProfile? _discoveryProfile;
   bool _savingSharing = false;
   bool _isSaving = false;
+  bool _isUploadingAvatar = false;
   bool _isLoadingProfile = false;
   String? _loadError;
+  String? _avatarUrl;
 
   @override
   void initState() {
@@ -55,6 +58,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final initial = widget.initialProfile;
     if (initial != null) {
       _discoveryProfile = initial;
+      _avatarUrl = initial.avatarUrl;
       _locationController.text = initial.playingArea ?? '';
       _nameController.text = initial.fullName;
       _bioController.text = initial.bio;
@@ -76,6 +80,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (!mounted) return;
       setState(() {
         _discoveryProfile = profile;
+        _avatarUrl = profile.avatarUrl;
         _locationController.text = profile.playingArea ?? '';
         _nameController.text = profile.fullName;
         _bioController.text = profile.bio;
@@ -296,10 +301,36 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     ),
   );
 
+  Future<void> _pickAndUploadAvatar() async {
+    if (_isUploadingAvatar) return;
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _isUploadingAvatar = true);
+    try {
+      final url = await PlayerProfileService.instance.uploadAvatar(picked.path);
+      if (!mounted) return;
+      setState(() {
+        _avatarUrl = url;
+        _isUploadingAvatar = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cập nhật ảnh đại diện thành công!')),
+      );
+    } on PlayerProfileException catch (error) {
+      if (!mounted) return;
+      setState(() => _isUploadingAvatar = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+    }
+  }
+
   Widget _buildAvatarSection() => GestureDetector(
-    onTap: () {
-      // Sau này mở image picker tại đây.
-    },
+    onTap: _isUploadingAvatar ? null : _pickAndUploadAvatar,
     child: SizedBox(
       height: 140,
       child: ClipRRect(
@@ -320,10 +351,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     border: Border.all(color: Colors.white, width: 2),
                   ),
                   child: ClipOval(
-                    child: Image.asset(
-                      'assets/images/sprint2_edit_Avatar.png',
-                      fit: BoxFit.cover,
-                    ),
+                    child: _isUploadingAvatar
+                        ? const ColoredBox(
+                            color: Colors.white70,
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _primary,
+                              ),
+                            ),
+                          )
+                        : _avatarUrl != null && _avatarUrl!.isNotEmpty
+                        ? Image.network(
+                            ApiClient.instance.resolveUrl(_avatarUrl!),
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Image.asset(
+                              'assets/images/sprint2_edit_Avatar.png',
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : Image.asset(
+                            'assets/images/sprint2_edit_Avatar.png',
+                            fit: BoxFit.cover,
+                          ),
                   ),
                 ),
               ),

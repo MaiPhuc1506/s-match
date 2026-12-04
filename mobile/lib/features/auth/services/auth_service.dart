@@ -13,6 +13,7 @@ class AuthResult {
   final Map<String, dynamic>? user;
   final String? accessToken;
   final bool needsOnboarding;
+  final bool requiresEmailVerification;
 
   AuthResult._({
     required this.isSuccess,
@@ -20,23 +21,33 @@ class AuthResult {
     this.user,
     this.accessToken,
     this.needsOnboarding = false,
+    this.requiresEmailVerification = false,
   });
 
   factory AuthResult.success({
     Map<String, dynamic>? user,
     String? accessToken,
     bool needsOnboarding = false,
+    bool requiresEmailVerification = false,
   }) {
     return AuthResult._(
       isSuccess: true,
       user: user,
       accessToken: accessToken,
       needsOnboarding: needsOnboarding,
+      requiresEmailVerification: requiresEmailVerification,
     );
   }
 
-  factory AuthResult.failure(String errorMessage) {
-    return AuthResult._(isSuccess: false, errorMessage: errorMessage);
+  factory AuthResult.failure(
+    String errorMessage, {
+    bool requiresEmailVerification = false,
+  }) {
+    return AuthResult._(
+      isSuccess: false,
+      errorMessage: errorMessage,
+      requiresEmailVerification: requiresEmailVerification,
+    );
   }
 }
 
@@ -259,6 +270,12 @@ class AuthService {
       return AuthResult.failure('Đăng nhập thất bại.');
     } on DioException catch (e) {
       final data = e.response?.data;
+      if (data is Map && data['code'] == 'EMAIL_VERIFICATION_REQUIRED') {
+        return AuthResult.failure(
+          'Verify your email before signing in.',
+          requiresEmailVerification: true,
+        );
+      }
       if (data is Map<String, dynamic>) {
         final message = data['message'];
         if (message is List) {
@@ -299,7 +316,10 @@ class AuthService {
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = response.data as Map<String, dynamic>;
         final user = data['data'] as Map<String, dynamic>?;
-        return AuthResult.success(user: user);
+        return AuthResult.success(
+          user: user,
+          requiresEmailVerification: data['requiresEmailVerification'] == true,
+        );
       }
       return AuthResult.failure('Đăng ký thất bại.');
     } on DioException catch (e) {
@@ -358,7 +378,10 @@ class AuthService {
     final token = _client.token;
     try {
       if (token != null) {
-        await _client.dio.post('/auth/logout', options: Options(extra: {'expectedAuthToken': token}));
+        await _client.dio.post(
+          '/auth/logout',
+          options: Options(extra: {'expectedAuthToken': token}),
+        );
       }
     } on DioException catch (e) {
       // Cho dù server lỗi hoặc mất mạng, vẫn cho phép đăng xuất sạch ở client

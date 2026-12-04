@@ -1,3 +1,4 @@
+import { FacilityReadGuard } from './facility-read.guard';
 import {
   Body,
   Controller,
@@ -30,6 +31,7 @@ export class TimeSlotsController {
   constructor(private readonly timeSlotsService: TimeSlotsService) {}
 
   @Get()
+  @UseGuards(FacilityReadGuard)
   @ApiOperation({ summary: 'Xem tất cả khung giờ + giá của một sân (Public)' })
   @ApiResponse({ status: 200, description: 'Danh sách khung giờ định kỳ hàng tuần.' })
   findAll(
@@ -40,6 +42,7 @@ export class TimeSlotsController {
   }
 
   @Get('availability')
+  @UseGuards(FacilityReadGuard)
   @ApiOperation({ summary: 'Xem khung giờ + giá của sân cho một ngày cụ thể (Public)' })
   @ApiQuery({ name: 'date', example: '2026-10-05', description: 'YYYY-MM-DD' })
   @ApiResponse({ status: 200, description: 'Danh sách khung giờ khả dụng cho ngày đã chọn.' })

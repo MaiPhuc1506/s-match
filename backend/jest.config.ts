@@ -28,6 +28,7 @@ const config: Config = {
   ],
   coverageDirectory: './coverage',
   testEnvironment: 'node',
+  setupFilesAfterEnv: ['<rootDir>/test/smtp-test-transport.ts'],
 };
 
 export default config;

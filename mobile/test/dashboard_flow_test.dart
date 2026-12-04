@@ -190,7 +190,7 @@ void main() {
         contains('GET /facilities/45/courts/51/time-slots/availability'),
       );
       expect(
-        find.byKey(const ValueKey('owner-slot-51-06:00 – 07:00')),
+        find.byKey(const ValueKey('owner-slot-51-06:00 – 06:30')),
         findsOneWidget,
       );
       expect(find.text('Continue'), findsNothing);
@@ -595,10 +595,12 @@ void main() {
   test('Live Admin uses existing users/facilities and analytics APIs and never invents statuses', () async {
     final dio = Dio();
     final paths = <String>[];
+    final queries = <String, Map<String, dynamic>>{};
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (o, h) {
           paths.add(o.path);
+          queries[o.path] = Map.from(o.queryParameters);
           final Object data = switch (o.path) {
             '/users' => [
               {
@@ -607,7 +609,7 @@ void main() {
                 'role': {'name': 'PLAYER'},
               },
             ],
-            '/facilities' => [
+            '/facilities/admin/all' => [
               {
                 'id': 9,
                 'name': 'Live Facility',
@@ -622,7 +624,7 @@ void main() {
               'summary': {
                 'totalActiveUsers': null,
                 'totalFacilities': 1,
-                'totalBookings': 4,
+                'totalBookings': 11,
                 'bookingStatusBreakdown': {
                   'pending': 1,
                   'confirmed': 2,
@@ -630,7 +632,7 @@ void main() {
                   'completed': 1,
                 },
                 'reservedOccupancyRatePercent': 18.5,
-                'grossBookedRevenue': 480000,
+                'grossBookedRevenue': 910000,
               },
             },
             '/analytics/revenue/overview' => {
@@ -698,7 +700,7 @@ void main() {
       paths,
       unorderedEquals([
         '/users',
-        '/facilities',
+        '/facilities/admin/all',
         '/analytics/admin/overview',
         '/analytics/revenue/overview',
         '/analytics/revenue/trend',
@@ -712,11 +714,57 @@ void main() {
     expect(data.analytics, isNotNull);
     expect(data.analytics!.grossBookedRevenue, 480000);
     expect(data.analytics!.collectedRevenue, isNull);
-    expect(data.analytics!.totalBookings, 4);
+    expect(data.analytics!.totalBookings, 11);
+    final range = DashboardDateRange.forPeriod('6 Months');
+    expect(
+      queries['/analytics/admin/overview']!['startDate'],
+      range.startDateIso,
+    );
+    expect(queries['/analytics/admin/overview']!['endDate'], range.endDateIso);
+    expect(queries['/analytics/revenue/overview']!['from'], range.from);
+    expect(queries['/analytics/revenue/overview']!['to'], range.to);
+    expect(
+      queries['/analytics/revenue/trend']!['granularity'],
+      range.granularity,
+    );
     expect(data.analytics!.occupancyRatePercent, 18.5);
     expect(data.analytics!.trendSeries, hasLength(2));
     expect(data.analytics!.courts.single.courtName, 'Court 1');
   });
+
+  test(
+    'Admin moderation actions call ban/unban and approve/reject endpoints',
+    () async {
+      final dio = Dio();
+      final requests = <(String, String, Object?)>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            requests.add((o.method, o.path, o.data));
+            h.resolve(Response(requestOptions: o, data: {'ok': true}));
+          },
+        ),
+      );
+      final repo = DashboardRepository(
+        dio: dio,
+        token: () => 'admin-token',
+        role: () => 'ADMIN',
+      );
+      await repo.banUser(5, reason: 'No-show');
+      await repo.unbanUser(5);
+      await repo.approveFacility(12);
+      await repo.rejectFacility(12, reason: 'Incomplete address');
+
+      expect(requests.map((r) => '${r.$1} ${r.$2}').toList(), [
+        'PATCH /users/5/ban',
+        'PATCH /users/5/unban',
+        'PATCH /facilities/12/approve',
+        'PATCH /facilities/12/reject',
+      ]);
+      expect(requests[0].$3, {'reason': 'No-show'});
+      expect(requests[3].$3, {'reason': 'Incomplete address'});
+    },
+  );
   testWidgets(
     'Live Owner dashboard renders real analytics metrics and updates facility/period filters without fixtures',
     (tester) async {

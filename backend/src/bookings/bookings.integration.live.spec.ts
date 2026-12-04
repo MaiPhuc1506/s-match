@@ -1,3 +1,4 @@
+import { capturedTestMail } from '../../test/smtp-test-transport';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -41,6 +42,17 @@ live('P0.1 Booking integration (real PostgreSQL + auth + row locks)', () => {
       const registered = await request(app.getHttpServer()).post('/auth/register')
         .send({ email, password, fullName: `Booking integration ${i}` }).expect(201);
       const id = registered.body.data.id;
+      // Complete the real purpose-specific verification API using an in-memory
+      // test email. Never use the Gmail transport or directly verify DB rows.
+      const mail = capturedTestMail(email, 'S-Match email verification');
+      const code = mail.text.match(/code is (\d{6})/)?.[1];
+      if (!code) throw new Error('Registration code was not captured');
+      await request(app.getHttpServer()).post('/auth/login')
+        .send({ email, password }).expect(403);
+      await request(app.getHttpServer()).post('/auth/email-verification/verify')
+        .send({ email, code }).expect(201);
+
+
       users.push(id);
       if (i >= owner) {
         const role = await db.role.upsert({ where: { name: RoleName.COURT_OWNER }, update: {}, create: { name: RoleName.COURT_OWNER } });
@@ -96,13 +108,16 @@ live('P0.1 Booking integration (real PostgreSQL + auth + row locks)', () => {
     expect(await db.booking.count({ where: { courtId } })).toBe(0);
   });
 
-  it('serializes concurrent requests: one CONFIRMED row, one 409, correct persisted price', async () => {
+  it('serializes concurrent requests: one PENDING row, one 409, correct persisted price', async () => {
     const results = await Promise.all([api('post', '/bookings', 0).send(first), api('post', '/bookings', 1).send(first)]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
     winner = results[0].status === 201 ? 0 : 1;
     const b = results[winner].body;
     bookingId = b.id;
-    expect(b).toMatchObject({ courtId, userId: users[winner], totalPrice: 125000, status: 'CONFIRMED' });
+    expect(b).toMatchObject({ courtId, userId: users[winner], totalPrice: 125000, status: 'PENDING' });
+    await api('patch', `/bookings/${bookingId}/approve`, otherOwner).expect(403);
+    const approved = await api('patch', `/bookings/${bookingId}/approve`, owner).expect(200);
+    expect(approved.body.status).toBe('CONFIRMED');
     expect(b.court.facility.id).toBe(facilityId);
     expect(await db.booking.count({ where: { courtId } })).toBe(1);
     const stored = await db.booking.findUniqueOrThrow({ where: { id: bookingId } });

@@ -3,6 +3,16 @@ import 'package:flutter/foundation.dart';
 
 import 'package:mobile/core/network/api_client.dart';
 
+String formatFacilityMoney(double value) {
+  final parts = value.toStringAsFixed(2).split('.');
+  final whole = parts.first.replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
+    (m) => '${m[1]}.',
+  );
+  final fraction = parts.last == '00' ? '' : ',${parts.last}';
+  return '$whole$fraction VND';
+}
+
 class FacilityService {
   static final FacilityService instance = FacilityService._internal();
   FacilityService._internal();
@@ -25,7 +35,10 @@ class FacilityService {
     try {
       final token = _client.token;
       if (token == null) return null;
-      final res = await _client.dio.get('/facilities/my', options: Options(extra: {'expectedAuthToken': token}));
+      final res = await _client.dio.get(
+        '/facilities/my',
+        options: Options(extra: {'expectedAuthToken': token}),
+      );
       return (res.data as List)
           .map((facility) => Map<String, dynamic>.from(facility as Map))
           .toList();
@@ -87,6 +100,32 @@ class FacilityService {
     }
   }
 
+  Future<String?> uploadFacilityPhoto(int facilityId, String filePath) async {
+    try {
+      final token = _client.token;
+      if (token == null) return null;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(filePath),
+      });
+      final res = await _client.dio.post(
+        '/uploads/facilities/$facilityId/photo',
+        data: formData,
+        options: Options(
+          contentType: 'multipart/form-data',
+          extra: {'expectedAuthToken': token},
+        ),
+      );
+      final data = res.data;
+      if (data is Map && data['photoUrl'] is String) {
+        return data['photoUrl'] as String;
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[UPLOAD FACILITY PHOTO ERROR] $e');
+      return null;
+    }
+  }
+
   /// Cập nhật thông tin cơ sở
   Future<bool> updateFacility({
     required int facilityId,
@@ -136,7 +175,10 @@ class FacilityService {
           message: 'Sign in again to manage your facilities.',
         );
       }
-      final res = await _client.dio.delete('/facilities/$facilityId', options: Options(extra: {'expectedAuthToken': token}));
+      final res = await _client.dio.delete(
+        '/facilities/$facilityId',
+        options: Options(extra: {'expectedAuthToken': token}),
+      );
       if (res.statusCode == 200 || res.statusCode == 204) {
         return (success: true, message: null);
       }
@@ -164,16 +206,43 @@ class FacilityService {
       return (success: false, message: errorMsg);
     } catch (e) {
       debugPrint('[DELETE FACILITY ERROR] Lỗi: $e');
-      return (success: false, message: 'Could not delete this facility. Please try again.');
+      return (
+        success: false,
+        message: 'Could not delete this facility. Please try again.',
+      );
     }
   }
 
   /// 2. Thêm sân con mới vào Database (SMM-14)
+  Future<String?> deleteCourt(int facilityId, int courtId) async {
+    try {
+      await _client.dio.delete(
+        '/facilities/$facilityId/courts/$courtId',
+        options: Options(extra: {'expectedAuthToken': _client.token}),
+      );
+      return null;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        return 'Court has booking history. Use Edit / Maintenance to deactivate it.';
+      }
+      return 'Unable to delete court. Check permissions and connection.';
+    }
+  }
+
+  Future<void> resubmitFacility(int facilityId) async {
+    await _client.dio.patch(
+      '/facilities/$facilityId/resubmit',
+      options: Options(extra: {'expectedAuthToken': _client.token}),
+    );
+  }
+
   Future<bool> addCourt({
     required int facilityId,
     required String name,
     required String courtType,
     required String status,
+    String? number,
+    String? description,
   }) async {
     try {
       final token = _client.token;
@@ -186,6 +255,8 @@ class FacilityService {
         options: Options(extra: {'expectedAuthToken': token}),
         data: {
           'name': name,
+          'number': ?number,
+          'description': ?description,
           'courtType': courtType.toUpperCase(), // INDOOR hoặc OUTDOOR
           'status': status.toUpperCase(), // ACTIVE, MAINTENANCE, INACTIVE
         },
@@ -208,6 +279,8 @@ class FacilityService {
     required String name,
     required String courtType,
     required String status,
+    String? number,
+    String? description,
   }) async {
     try {
       final token = _client.token;
@@ -217,6 +290,8 @@ class FacilityService {
         options: Options(extra: {'expectedAuthToken': token}),
         data: {
           'name': name,
+          'number': ?number,
+          'description': ?description,
           'courtType': courtType.toUpperCase(),
           'status': status,
         },
@@ -278,9 +353,29 @@ class FacilityService {
     required String endTime,
     required double price,
   }) async {
+    return await addTimeSlotError(
+          facilityId: facilityId,
+          courtId: courtId,
+          dayOfWeek: dayOfWeek,
+          startTime: startTime,
+          endTime: endTime,
+          price: price,
+        ) ==
+        null;
+  }
+
+  /// Null means saved; otherwise a safe, actionable error for the Owner.
+  Future<String?> addTimeSlotError({
+    required int facilityId,
+    required int courtId,
+    required int dayOfWeek,
+    required String startTime,
+    required String endTime,
+    required double price,
+  }) async {
+    final token = _client.token;
+    if (token == null) return 'Please sign in again.';
     try {
-      final token = _client.token;
-      if (token == null) return false;
       final res = await _client.dio.post(
         '/facilities/$facilityId/courts/$courtId/time-slots',
         options: Options(extra: {'expectedAuthToken': token}),
@@ -291,10 +386,25 @@ class FacilityService {
           'price': price,
         },
       );
-      return res.statusCode == 201;
-    } catch (e) {
-      debugPrint('Lỗi thêm khung giờ: $e');
-      return false;
+      return res.statusCode == 201 ? null : 'Unable to save the time slot.';
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == null) {
+        return 'Connection failed. Check the schedule before retrying.';
+      }
+      if (status >= 500) {
+        return 'Server unavailable. Check the schedule before retrying.';
+      }
+      final data = e.response?.data;
+      final message = data is Map ? data['message'] : null;
+      if (message is String && message.length < 500) return message;
+      if (message is List && message.every((v) => v is String)) {
+        final text = message.join('\n');
+        if (text.length < 500) return text;
+      }
+      return 'Unable to save the time slot. Check the hours and overlapping slots.';
+    } catch (_) {
+      return 'Unable to save the time slot.';
     }
   }
 

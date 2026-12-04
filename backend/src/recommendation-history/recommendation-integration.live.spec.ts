@@ -1,3 +1,4 @@
+import { capturedTestMail } from '../../test/smtp-test-transport';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -38,11 +39,23 @@ live('Recommendation integration (real PostgreSQL, FastAPI and authentication)',
       const registered = await request(app.getHttpServer()).post('/auth/register')
         .send({ email, password, fullName: `Integration player ${i}` }).expect(201);
       const id = registered.body.data.id;
+      // Complete the real purpose-specific verification API using an in-memory
+      // test email. Never use the Gmail transport or directly verify DB rows.
+      const mail = capturedTestMail(email, 'S-Match email verification');
+      const code = mail.text.match(/code is (\d{6})/)?.[1];
+      if (!code) throw new Error('Registration code was not captured');
+      await request(app.getHttpServer()).post('/auth/login')
+        .send({ email, password }).expect(403);
+      await request(app.getHttpServer()).post('/auth/email-verification/verify')
+        .send({ email, code }).expect(201);
+
+
       ids.push(id);
       const loggedIn = await request(app.getHttpServer()).post('/auth/login').send({ email, password }).expect(201);
       tokens.push(loggedIn.body.accessToken);
       await prisma.playerProfile.create({ data: {
         userId: id, ...location, longitude: location.longitude + i * 0.001,
+        locationSharingEnabled: true,
         nickname: `Integration ${i}`, avatarUrl: 'https://example.test/avatar.png', skillLevel: 'INTERMEDIATE',
         skill: { create: { smash: 3, defense: 3, netPlay: 3, stamina: 3, footwork: 3, serve: 3 } },
       } });

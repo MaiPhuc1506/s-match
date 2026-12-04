@@ -9,6 +9,7 @@ import '../../auth/services/auth_service.dart';
 import '../models/match_model.dart';
 import '../state/match_ui_store.dart';
 import 'match_participant_list_screen.dart';
+import 'open_match_nearby_screen.dart';
 
 /// Open match detail, Figma 413:949.
 class MatchDetailOpenScreen extends StatelessWidget {
@@ -59,110 +60,44 @@ class MatchDetailOpenScreen extends StatelessWidget {
       return;
     }
     if (item.isHost && draft?.isPrivate == true) {
+      final liveMatchId = int.tryParse(item.id);
+      if (liveMatchId != null) {
+        await Navigator.of(context).push(
+          AppMotion.route(
+            OpenMatchNearbyScreen(
+              matchId: liveMatchId,
+              excludedIds: const {},
+            ),
+            name: '/open-match-nearby',
+          ),
+        );
+        return;
+      }
+
       final currentUser = AuthService.instance.currentUser;
       final currentEmail =
-          currentUser?['email']?.toString().toLowerCase() ??
-          'player@smatch.dev';
-      final currentName = currentUser?['fullName'] ?? 'Demo Player';
-
-      final candidates = [
-        {'name': 'Demo Player (Player 01)', 'email': 'player@smatch.dev'},
-        {'name': 'Demo Player 2 (Player 02)', 'email': 'player2@smatch.dev'},
-        {'name': 'Demo Player 3', 'email': 'player3@smatch.dev'},
-        {'name': 'Demo Player 4', 'email': 'player4@smatch.dev'},
-      ].where((c) => c['email']!.toLowerCase() != currentEmail).toList();
-
+          currentUser?['email']?.toString().toLowerCase() ?? '';
+      final currentName = currentUser?['fullName']?.toString() ?? 'Host';
       await showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         backgroundColor: MatchColors.background,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        builder: (sheetCtx) => ListenableBuilder(
-          listenable: _store,
-          builder: (sheetCtx, _) => SafeArea(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.only(
-                top: 12,
-                bottom: 12 + MediaQuery.viewInsetsOf(sheetCtx).bottom,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                    child: Text(
-                      'Mời người chơi tham gia trận',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const Divider(),
-                  for (final c in candidates) ...[
-                    ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: MatchColors.primaryGreen.withValues(
-                          alpha: 0.12,
-                        ),
-                        child: Text(
-                          c['name']![0],
-                          style: const TextStyle(
-                            color: MatchColors.primaryGreen,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      title: Text(c['name']!),
-                      subtitle: Text(c['email']!),
-                      trailing: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor:
-                              _store.sentInvitations.contains(
-                                '${item.id}:${c['email']}',
-                              )
-                              ? Colors.grey.shade200
-                              : MatchColors.primaryGreen,
-                          foregroundColor:
-                              _store.sentInvitations.contains(
-                                '${item.id}:${c['email']}',
-                              )
-                              ? Colors.grey.shade700
-                              : Colors.white,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                        onPressed:
-                            _store.sentInvitations.contains(
-                              '${item.id}:${c['email']}',
-                            )
-                            ? null
-                            : () {
-                                _store.sendInvitation(
-                                  match: item,
-                                  inviterName: currentName,
-                                  inviterEmail: currentEmail,
-                                  inviteeEmail: c['email']!,
-                                );
-                              },
-                        child: Text(
-                          _store.sentInvitations.contains(
-                                '${item.id}:${c['email']}',
-                              )
-                              ? 'Đã mời'
-                              : 'Mời ngay',
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+        builder: (sheetCtx) => _ManualInviteSheet(
+          onSubmit: (target) {
+            if (target.isEmpty || target.toLowerCase() == currentEmail) {
+              return;
+            }
+            _store.sendInvitation(
+              match: item,
+              inviterName: currentName,
+              inviterEmail: currentEmail,
+              inviteeEmail: target,
+            );
+            Navigator.pop(sheetCtx);
+          },
         ),
       );
       return;
@@ -528,4 +463,63 @@ class MatchDetailOpenScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ManualInviteSheet extends StatefulWidget {
+  const _ManualInviteSheet({required this.onSubmit});
+  final ValueChanged<String> onSubmit;
+
+  @override
+  State<_ManualInviteSheet> createState() => _ManualInviteSheetState();
+}
+
+class _ManualInviteSheetState extends State<_ManualInviteSheet> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Mời người chơi tham gia trận',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            keyboardType: TextInputType.emailAddress,
+            decoration: const InputDecoration(
+              labelText: 'Email người chơi',
+              hintText: 'Nhập email để gửi lời mời',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: MatchColors.primaryGreen,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => widget.onSubmit(_controller.text.trim()),
+            child: const Text('Gửi lời mời'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

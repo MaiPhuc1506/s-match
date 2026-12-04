@@ -117,12 +117,16 @@ void main() {
           };
           saved.add(Map<String, dynamic>.from(data as Map));
         } else if (path == '/ratings/pending') {
+          final remaining = players.where((p) => !saved.any(
+            (row) => row['matchId'] == 10 && '${row['ratedUserId']}' == p.id,
+          )).toList();
           data = [
+            if (remaining.isNotEmpty)
             {
               'matchId': 10,
               'title': 'Real Match',
               'players': [
-                for (final p in players)
+                for (final p in remaining)
                   {'id': int.parse(p.id), 'fullName': p.name},
               ],
             },
@@ -178,11 +182,26 @@ void main() {
       expect(saved.length, 1);
       expect(repo.submitting, false);
       expect(repo.submitted('10'), false);
+      final restored = ApiFeedbackRepository(RatingApi.current());
+      await restored.refresh();
+      expect(restored.submitted('10'), false);
+      expect(restored.pending.single.players.single.id, '3');
+      restored.dispose();
       failSecond = false;
       await repo.submit('10', entries());
       expect(saved.map((r) => r['ratedUserId']), [2, 3]);
     },
   );
+  test('restores completed feedback from server history after a cold start', () async {
+    await repo.submit('10', entries());
+    final restored = ApiFeedbackRepository(RatingApi.current());
+    await restored.refresh();
+    expect(restored.error, isNull);
+    expect(restored.submitted('10'), true);
+    expect(restored.pending, isEmpty);
+    expect(restored.given.length, 2);
+    restored.dispose();
+  });
   test('blocks preview IDs, self/non participants, uncompleted matches before POST', () async {
     await expectLater(
       repo.submit('preview', entries()),

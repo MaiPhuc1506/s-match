@@ -12,6 +12,7 @@ import 'package:mobile/dev/presentation/dev_screen_explorer.dart';
 import 'package:mobile/features/auth/widgets/profile_skill_radar.dart';
 import 'package:mobile/features/court_map/screens/find_players_map_screen.dart';
 import 'package:mobile/features/court_map/exploration_data.dart';
+import 'package:mobile/features/match/services/open_match_service.dart';
 import 'package:mobile/features/navigation/player_bottom_navigation.dart';
 import 'package:mobile/features/recommendation/data/recommendation_fixtures.dart';
 import 'package:mobile/features/recommendation/data/recommendation_repository.dart';
@@ -266,10 +267,25 @@ void main() {
   testWidgets(
     'real profile does not display fixture radar, photos, reasons or statistics',
     (tester) async {
+      final emptyDio = Dio(BaseOptions(baseUrl: 'http://example.test'));
+      emptyDio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == '/matches/mine') {
+              handler.resolve(
+                Response(requestOptions: options, statusCode: 200, data: []),
+              );
+              return;
+            }
+            handler.reject(DioException(requestOptions: options));
+          },
+        ),
+      );
       await pump(
         tester,
-        const RecommendedPlayerDetailScreen(
-          player: RecommendedPlayer(id: '7', score: 85),
+        RecommendedPlayerDetailScreen(
+          player: const RecommendedPlayer(id: '7', score: 85),
+          matchService: OpenMatchService(dio: emptyDio),
         ),
       );
       await tester.pumpAndSettle();
@@ -279,7 +295,68 @@ void main() {
       await tester.tap(find.text('Invite to Match'));
       await tester.pumpAndSettle();
       expect(find.text('Open Matches'), findsOneWidget);
-      expect(find.textContaining('not supported yet'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'RecommendedPlayerDetailScreen invites recommended userId to selected open match',
+    (tester) async {
+      final calls = <RequestOptions>[];
+      final dio = Dio(BaseOptions(baseUrl: 'http://example.test'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            calls.add(options);
+            if (options.path == '/matches/mine') {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: [
+                    {
+                      'id': 42,
+                      'title': 'Evening Doubles',
+                      'location': 'Hai Chau Court',
+                      'status': 'OPEN',
+                      'isHost': true,
+                      'startTime': DateTime.now()
+                          .add(const Duration(days: 1))
+                          .toIso8601String(),
+                    },
+                  ],
+                ),
+              );
+              return;
+            }
+            if (options.path == '/matches/42/invite') {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 201,
+                  data: {'status': 'INVITED'},
+                ),
+              );
+              return;
+            }
+            handler.reject(DioException(requestOptions: options));
+          },
+        ),
+      );
+      await pump(
+        tester,
+        RecommendedPlayerDetailScreen(
+          player: const RecommendedPlayer(id: '7', score: 85, name: 'Player 7'),
+          matchService: OpenMatchService(dio: dio),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invite to Match'));
+      await tester.pumpAndSettle();
+      expect(find.text('Evening Doubles'), findsOneWidget);
+      await tester.tap(find.text('Evening Doubles'));
+      await tester.pumpAndSettle();
+      final inviteCall = calls.firstWhere((c) => c.path == '/matches/42/invite');
+      expect(inviteCall.data, {'targetUserId': 7});
     },
   );
 

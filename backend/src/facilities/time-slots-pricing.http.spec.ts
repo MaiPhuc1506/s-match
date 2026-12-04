@@ -1,6 +1,7 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { RolesGuard } from '../auth/roles.guard';
 import { AuthTokensService } from '../auth/auth-tokens.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TimeSlotsController } from './time-slots.controller';
@@ -15,6 +16,7 @@ describe('owner slot pricing endpoint', () => {
     const module = await Test.createTestingModule({
       controllers: [TimeSlotsController],
       providers: [
+        RolesGuard,
         { provide: TimeSlotsService, useValue: { update } },
         { provide: AuthTokensService, useValue: { verify: async (token: string) => ({ sub: 1, sid: token }) } },
         { provide: PrismaService, useValue: { refreshSession: {

@@ -24,6 +24,7 @@ describe('BookingsService', () => {
       id: 10,
       ownerId: 2,
       name: 'Sunrise Badminton',
+      approvalStatus: 'APPROVED',
     },
   };
 
@@ -68,6 +69,11 @@ describe('BookingsService', () => {
     const validStartTime = `${dateStr}T08:00:00.000Z`;
     const validEndTime = `${dateStr}T10:00:00.000Z`;
 
+    it.each(['PENDING', 'REJECTED'])('blocks booking a %s facility before pricing or writes', async status => {
+      prisma.court.findUnique.mockResolvedValue({ ...mockCourt, facility: { ...mockCourt.facility, approvalStatus: status } });
+      await expect(service.create(1, { courtId: 1, startTime: validStartTime, endTime: validEndTime })).rejects.toThrow('Facility is not approved');
+      expect(prisma.booking.create).not.toHaveBeenCalled();
+    });
     it('books up to next midnight using the previous day 24:00 tariff', async () => {
       prisma.court.findUnique.mockResolvedValue(mockCourt);
       prisma.booking.findFirst.mockResolvedValue(null);
@@ -211,7 +217,7 @@ describe('BookingsService', () => {
         startTime: new Date(validStartTime),
         endTime: new Date(validEndTime),
         totalPrice: expectedPrice,
-        status: BookingStatus.CONFIRMED,
+        status: BookingStatus.PENDING,
         court: mockCourt,
       };
       prisma.booking.create.mockResolvedValue(createdBooking);
@@ -229,7 +235,7 @@ describe('BookingsService', () => {
             userId: 1,
             courtId: 1,
             totalPrice: expectedPrice,
-            status: BookingStatus.CONFIRMED,
+            status: BookingStatus.PENDING,
           }),
         }),
       );
@@ -468,6 +474,91 @@ describe('BookingsService', () => {
       await service.cancel(10, 5, 'PLAYER');
       expect(prisma.match.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 21 }), data: { status: 'CANCELLED' } }));
       expect(prisma.$transaction).toHaveBeenCalled();
+    });
+  });
+
+  describe('confirmPayment', () => {
+    const unpaidBooking = {
+      id: 10,
+      userId: 5,
+      status: BookingStatus.CONFIRMED,
+      paymentStatus: 'UNPAID',
+      totalPrice: 120000,
+      court: { facility: { ownerId: 99 } },
+    };
+
+    it('allows facility owner to confirm pay-at-court payment once', async () => {
+      prisma.booking.findUnique.mockResolvedValue(unpaidBooking);
+      const paid = { ...unpaidBooking, paymentStatus: 'PAID' };
+      prisma.booking.update.mockResolvedValue(paid);
+
+      const res = await service.confirmPayment(10, 99, 'COURT_OWNER', { paymentNote: 'Cash' });
+      expect(res.paymentStatus).toBe('PAID');
+      expect(prisma.booking.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 10 },
+          data: expect.objectContaining({
+            paymentStatus: 'PAID',
+            paymentConfirmedById: 99,
+            paymentNote: 'Cash',
+          }),
+        }),
+      );
+    });
+
+    it('forbids unrelated users or non-owners from confirming payment', async () => {
+      prisma.booking.findUnique.mockResolvedValue(unpaidBooking);
+      await expect(service.confirmPayment(10, 5, 'PLAYER')).rejects.toThrow(ForbiddenException);
+      await expect(service.confirmPayment(10, 77, 'COURT_OWNER')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('rejects payment confirmation on cancelled bookings', async () => {
+      prisma.booking.findUnique.mockResolvedValue({ ...unpaidBooking, status: BookingStatus.CANCELLED });
+      await expect(service.confirmPayment(10, 99, 'COURT_OWNER')).rejects.toThrow(BadRequestException);
+    });
+
+    it('prevents duplicate revenue by rejecting already PAID bookings with ConflictException', async () => {
+      prisma.booking.findUnique.mockResolvedValue({ ...unpaidBooking, paymentStatus: 'PAID' });
+      await expect(service.confirmPayment(10, 99, 'COURT_OWNER')).rejects.toThrow(ConflictException);
+    });
+
+    it('rejects payment confirmation on PENDING bookings until approved', async () => {
+      prisma.booking.findUnique.mockResolvedValue({ ...unpaidBooking, status: BookingStatus.PENDING });
+      await expect(service.confirmPayment(10, 99, 'COURT_OWNER')).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('approveBooking & rejectBooking', () => {
+    const pendingBooking = {
+      id: 20,
+      userId: 5,
+      status: BookingStatus.PENDING,
+      court: { facility: { ownerId: 99 } },
+    };
+
+    it('allows facility owner to approve PENDING booking to CONFIRMED', async () => {
+      prisma.booking.findUnique.mockResolvedValue(pendingBooking);
+      prisma.booking.update.mockResolvedValue({ ...pendingBooking, status: BookingStatus.CONFIRMED });
+      const res = await service.approveBooking(20, 99, 'COURT_OWNER');
+      expect(res.status).toBe(BookingStatus.CONFIRMED);
+    });
+
+    it('allows facility owner to reject PENDING booking to CANCELLED', async () => {
+      prisma.booking.findUnique.mockResolvedValue(pendingBooking);
+      prisma.booking.update.mockResolvedValue({ ...pendingBooking, status: BookingStatus.CANCELLED });
+      const res = await service.rejectBooking(20, 99, 'COURT_OWNER');
+      expect(res.status).toBe(BookingStatus.CANCELLED);
+    });
+
+    it('forbids non-owner from approving or rejecting', async () => {
+      prisma.booking.findUnique.mockResolvedValue(pendingBooking);
+      await expect(service.approveBooking(20, 77, 'COURT_OWNER')).rejects.toThrow(ForbiddenException);
+      await expect(service.rejectBooking(20, 5, 'PLAYER')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws ConflictException when approving an already CONFIRMED booking', async () => {
+      prisma.booking.findUnique.mockResolvedValue({ ...pendingBooking, status: BookingStatus.CONFIRMED });
+      await expect(service.approveBooking(20, 99, 'COURT_OWNER')).rejects.toThrow(ConflictException);
     });
   });
 });

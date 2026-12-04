@@ -63,6 +63,12 @@ describe('Users HTTP authorization (no database)', () => {
     return tokens.issuePair({ id: 8, email: session.user.email, role }, sid, session.expiresAt);
   }
 
+  it('rejects unauthenticated and Player provisioning before writing', async () => {
+    await request(app.getHttpServer()).post('/users/court-owners').send({}).expect(401);
+    const token = await tokens.issuePair({ id: 8, email: 'test@example.test', role: Role.PLAYER }, sid, session.expiresAt);
+    await request(app.getHttpServer()).post('/users/court-owners').set('Authorization', 'Bearer ' + token.accessToken).send({}).expect(403);
+  });
+
   it.each(['/users', '/users/', '/users/8'])('returns 401 without a token at %s', async (path) => {
     await request(app.getHttpServer()).get(path).expect(401);
     expect(prisma.user.findMany).not.toHaveBeenCalled();
@@ -132,7 +138,15 @@ describe('Users HTTP authorization (no database)', () => {
     const { accessToken } = await pair(Role.ADMIN);
     await request(app.getHttpServer()).get(`/users/${id}`).auth(accessToken, { type: 'bearer' }).expect(404);
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
-      where: { id }, select: { id: true, fullName: true, role: { select: { name: true } } },
+      where: { id },
+      select: {
+        id: true,
+        fullName: true,
+        status: true,
+        bannedAt: true,
+        banReason: true,
+        role: { select: { name: true } },
+      },
     });
   });
 

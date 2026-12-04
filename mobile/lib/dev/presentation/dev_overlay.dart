@@ -25,6 +25,7 @@ class DevGlobalOverlay extends StatefulWidget {
 class _DevGlobalOverlayState extends State<DevGlobalOverlay> {
   // Vị trí mặc định góc trên bên phải để không che logo/tiêu đề
   Offset _position = const Offset(16, 60);
+  bool _expanded = false;
 
   void _showDevMenu() {
     final navContext = widget.navKey.currentContext ?? context;
@@ -165,45 +166,56 @@ class _DevGlobalOverlayState extends State<DevGlobalOverlay> {
           left: _position.dx,
           top: _position.dy,
           child: SafeArea(
-            child: GestureDetector(
-              onPanUpdate: (details) {
-                setState(() {
-                  _position += details.delta;
-                });
-              },
-              onTap: _showDevMenu,
-              child: Material(
-                elevation: 6,
-                borderRadius: BorderRadius.circular(20),
-                color: AppColors.primary.withValues(alpha: 0.95),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white30, width: 1),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.build_circle_rounded,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                      SizedBox(width: 6),
-                      Text(
-                        'Dev Hub',
-                        style: TextStyle(
+            child: Semantics(
+              label: 'Dev Hub',
+              button: true,
+              hint: 'Long press to expand or collapse',
+              child: GestureDetector(
+                onPanUpdate: (details) {
+                  setState(() {
+                    _position += details.delta;
+                  });
+                },
+                onTap: _showDevMenu,
+                onLongPress: () => setState(() => _expanded = !_expanded),
+                child: Material(
+                  elevation: 6,
+                  borderRadius: BorderRadius.circular(20),
+                  color: AppColors.primary.withValues(alpha: 0.95),
+                  child: Container(
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: Colors.white30, width: 1),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.build_circle_rounded,
                           color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.none,
+                          size: 16,
                         ),
-                      ),
-                    ],
+                        if (_expanded) const SizedBox(width: 6),
+                        if (_expanded)
+                          const Text(
+                            'Dev Hub',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

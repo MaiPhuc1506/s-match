@@ -197,7 +197,7 @@ class _DevTestingHubState extends State<DevTestingHub> {
         }
       }
       if (!mounted) return;
-      if (password.isNotEmpty && key != 'DEV_ADMIN_PASSWORD') {
+      if (password.isNotEmpty) {
         if (await _handleLogin(account.email, password) && mounted) {
           _navigateToRoleScreen(_auth.currentUser!['role'].toString());
         }
