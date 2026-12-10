@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dashboard_motion.dart';
 
 import 'package:flutter/material.dart';
@@ -95,6 +97,42 @@ class DashboardTrendChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (live && growth) {
+      return DashboardCard(
+        palette: palette,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'User Growth',
+                    style: palette.text(16, weight: FontWeight.w600),
+                  ),
+                ),
+                InkWell(
+                  onTap: onPeriod,
+                  child: Text(
+                    period,
+                    style: palette.text(11, color: palette.muted),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 28),
+            Center(
+              child: Text(
+                'Historical user growth data is not available yet.',
+                textAlign: TextAlign.center,
+                style: palette.text(12, color: palette.muted),
+              ),
+            ),
+            const SizedBox(height: 28),
+          ],
+        ),
+      );
+    }
     final prefix = growth ? 'admin' : 'owner';
     final livePoints = _displaySeries;
     final liveBookingChart = live && !growth;
@@ -447,6 +485,54 @@ class DashboardPeakChart extends StatelessWidget {
   );
 }
 
+class _CourtStatusDonutPainter extends CustomPainter {
+  const _CourtStatusDonutPainter({
+    required this.counts,
+    required this.colors,
+    required this.track,
+  });
+
+  final List<int> counts;
+  final List<Color> colors;
+  final Color track;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = counts.fold<int>(0, (sum, count) => sum + count);
+    if (total <= 0) return;
+    final stroke = size.shortestSide * .11;
+    final rect = Offset.zero & size;
+    final arcRect = rect.deflate(stroke / 2);
+    final base = Paint()
+      ..color = track
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawArc(arcRect, 0, 2 * math.pi, false, base);
+    var start = -math.pi / 2;
+    for (var i = 0; i < counts.length; i++) {
+      if (counts[i] <= 0) continue;
+      final sweep = 2 * math.pi * counts[i] / total;
+      canvas.drawArc(
+        arcRect,
+        start,
+        sweep,
+        false,
+        Paint()
+          ..color = colors[i]
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke,
+      );
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CourtStatusDonutPainter oldDelegate) =>
+      oldDelegate.counts.join(',') != counts.join(',') ||
+      oldDelegate.colors.join(',') != colors.join(',') ||
+      oldDelegate.track != track;
+}
+
 class DashboardStatusChart extends StatelessWidget {
   const DashboardStatusChart({
     super.key,
@@ -478,7 +564,7 @@ class DashboardStatusChart extends StatelessWidget {
               )
               .length
         : 14;
-    final int total = live ? (totalCourts ?? courtList.length) : 186;
+    final int total = live ? courtList.length : 186;
     String pct(int count) => total > 0
         ? '$count (${((count * 100) / total).round()}%)'
         : '$count (0%)';
@@ -488,7 +574,7 @@ class DashboardStatusChart extends StatelessWidget {
       onTap: () => dashboardOptions(
         context,
         palette,
-        'Court Registration Status',
+        live ? 'Court Operational Status' : 'Court Registration Status',
         [],
         subtitle: live
             ? 'Live court utilization · Active $activeCount, Maintenance $pendingCount, Inactive $inactiveCount.'
@@ -498,117 +584,154 @@ class DashboardStatusChart extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Court Registration Status',
+            live ? 'Court Operational Status' : 'Court Registration Status',
             style: palette.text(16, weight: FontWeight.w600),
           ),
           const SizedBox(height: 16),
-          LayoutBuilder(
-            builder: (_, box) {
-              final chart = SizedBox.square(
-                dimension: 142,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: DashboardChartReveal(
-                        radial: true,
-                        child: Stack(
+          if (live && courtList.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Text(
+                'Court status data is not available yet.',
+                style: palette.text(12, color: palette.muted),
+              ),
+            )
+          else
+            LayoutBuilder(
+              builder: (_, box) {
+                final chart = SizedBox.square(
+                  dimension: 142,
+                  child: Stack(
+                    children: [
+                      if (live)
+                        Positioned.fill(
+                          child: DashboardChartReveal(
+                            radial: true,
+                            child: CustomPaint(
+                              painter: _CourtStatusDonutPainter(
+                                counts: [
+                                  activeCount,
+                                  pendingCount,
+                                  inactiveCount,
+                                ],
+                                colors: [
+                                  palette.accent,
+                                  const Color(0xFFF3A838),
+                                  const Color(0xFFF46C68),
+                                ],
+                                track: palette.border,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (!live)
+                        Positioned.fill(
+                          child: DashboardChartReveal(
+                            radial: true,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: SvgPicture.asset(
+                                    dashboardAssets['system.imgSegmentAccent']!,
+                                  ),
+                                ),
+                                if (!live)
+                                  Positioned(
+                                    left: .82,
+                                    top: 8.62,
+                                    width: 46.43,
+                                    height: 54.85,
+                                    child: SvgPicture.asset(
+                                      dashboardAssets['system.imgSegmentWarning']!,
+                                      fit: BoxFit.fill,
+                                    ),
+                                  ),
+                                if (!live)
+                                  Positioned(
+                                    left: 38.67,
+                                    top: 0,
+                                    width: 31.10,
+                                    height: 26.75,
+                                    child: SvgPicture.asset(
+                                      dashboardAssets['system.imgSegmentDanger']!,
+                                      fit: BoxFit.fill,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Positioned.fill(
-                              child: SvgPicture.asset(
-                                dashboardAssets['system.imgSegmentAccent']!,
-                              ),
+                            DashboardCount(
+                              '$total',
+                              style: palette.text(28, weight: FontWeight.w700),
                             ),
-                            Positioned(
-                              left: .82,
-                              top: 8.62,
-                              width: 46.43,
-                              height: 54.85,
-                              child: SvgPicture.asset(
-                                dashboardAssets['system.imgSegmentWarning']!,
-                                fit: BoxFit.fill,
-                              ),
-                            ),
-                            Positioned(
-                              left: 38.67,
-                              top: 0,
-                              width: 31.10,
-                              height: 26.75,
-                              child: SvgPicture.asset(
-                                dashboardAssets['system.imgSegmentDanger']!,
-                                fit: BoxFit.fill,
-                              ),
+                            Text(
+                              'Courts',
+                              style: palette.text(12, color: palette.muted),
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                    ],
+                  ),
+                );
+                final legendValues = live
+                    ? [pct(activeCount), pct(pendingCount), pct(inactiveCount)]
+                    : ['144 (77%)', '28 (15%)', '14 (8%)'];
+                final legend = Column(
+                  children: List.generate(
+                    3,
+                    (i) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
                         children: [
-                          DashboardCount(
-                            '$total',
-                            style: palette.text(28, weight: FontWeight.w700),
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: [
+                                palette.accent,
+                                const Color(0xFFF3A838),
+                                const Color(0xFFF46C68),
+                              ][i],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              [
+                                'Active',
+                                live ? 'Maintenance' : 'Pending',
+                                'Inactive',
+                              ][i],
+                              style: palette.text(11, weight: FontWeight.w500),
+                            ),
                           ),
                           Text(
-                            'Courts',
-                            style: palette.text(12, color: palette.muted),
+                            legendValues[i],
+                            style: palette.text(10, color: palette.muted),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              );
-              final legendValues = live
-                  ? [pct(activeCount), pct(pendingCount), pct(inactiveCount)]
-                  : ['144 (77%)', '28 (15%)', '14 (8%)'];
-              final legend = Column(
-                children: List.generate(
-                  3,
-                  (i) => Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: [
-                              palette.accent,
-                              const Color(0xFFF3A838),
-                              const Color(0xFFF46C68),
-                            ][i],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            ['Active', 'Pending', 'Inactive'][i],
-                            style: palette.text(11, weight: FontWeight.w500),
-                          ),
-                        ),
-                        Text(
-                          legendValues[i],
-                          style: palette.text(10, color: palette.muted),
-                        ),
-                      ],
-                    ),
                   ),
-                ),
-              );
-              return box.maxWidth < 280
-                  ? Column(children: [chart, legend])
-                  : Row(
-                      children: [
-                        chart,
-                        const SizedBox(width: 16),
-                        Expanded(child: legend),
-                      ],
-                    );
-            },
-          ),
+                );
+                return box.maxWidth < 280
+                    ? Column(children: [chart, legend])
+                    : Row(
+                        children: [
+                          chart,
+                          const SizedBox(width: 16),
+                          Expanded(child: legend),
+                        ],
+                      );
+              },
+            ),
         ],
       ),
     );

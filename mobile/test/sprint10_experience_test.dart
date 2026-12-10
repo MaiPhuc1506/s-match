@@ -280,7 +280,9 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
-  testWidgets('Lesson includes its video and expandable practice steps', (tester) async {
+  testWidgets('Lesson includes its video and expandable practice steps', (
+    tester,
+  ) async {
     await pump(
       tester,
       const LearningDetailScreen(itemId: 'smash', kind: 'lesson'),
@@ -365,6 +367,8 @@ void main() {
     expect(service.history.single.facilityName, 'Hai Chau Badminton');
     await pump(tester, BookingHistoryScreen(demoBookings: service.history));
     expect(find.text('Demo Bookings'), findsOneWidget);
+    await tester.tap(find.text('Past'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Hai Chau Badminton'));
     await tester.pumpAndSettle();
     final detail = tester.widget<BookingDetailScreen>(

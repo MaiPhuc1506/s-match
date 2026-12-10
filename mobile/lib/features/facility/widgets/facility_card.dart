@@ -103,10 +103,18 @@ class FacilityCard extends StatelessWidget {
                         top: 0,
                         child: PopupMenuButton<String>(
                           tooltip: 'Facility actions',
-                          icon: const Icon(
-                            Icons.more_vert,
-                            size: 18,
-                            color: AppColors.primary,
+                          icon: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: AppColors.white.withValues(alpha: .92),
+                              borderRadius: BorderRadius.circular(15),
+                            ),
+                            child: const Icon(
+                              Icons.more_vert,
+                              size: 18,
+                              color: AppColors.primary,
+                            ),
                           ),
                           onSelected: (v) {
                             if (v == 'edit') onEdit?.call();
@@ -186,7 +194,7 @@ class FacilityCard extends StatelessWidget {
                           child: Padding(
                             padding: const EdgeInsets.only(left: 22),
                             child: Text(
-                              '${facility.courtCount} Courts',
+                              '${facility.courtCount} ${facility.courtCount == 1 ? 'Court' : 'Courts'}',
                               style: GoogleFonts.plusJakartaSans(
                                 fontSize: 10,
                                 color: AppColors.textSecondary,

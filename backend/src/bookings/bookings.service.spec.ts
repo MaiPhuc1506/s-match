@@ -418,12 +418,44 @@ describe('BookingsService', () => {
       id: 10,
       userId: 5,
       status: BookingStatus.CONFIRMED,
+      startTime: new Date(Date.now() + 60 * 60 * 1000),
       court: {
         facility: {
           ownerId: 2,
         },
       },
     };
+
+    afterEach(() => jest.useRealTimers());
+
+    it('rejects player cancellation at the exact start instant without writes', async () => {
+      const startTime = new Date('2030-01-01T09:00:00.000Z');
+      jest.useFakeTimers().setSystemTime(startTime);
+      prisma.booking.findUnique.mockResolvedValue({ ...activeBooking, startTime });
+      await expect(service.cancel(10, 5, 'PLAYER')).rejects.toThrow(BadRequestException);
+      expect(prisma.booking.update).not.toHaveBeenCalled();
+      expect(prisma.match.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects an expired pending booking through the direct service path', async () => {
+      prisma.booking.findUnique.mockResolvedValue({
+        ...activeBooking,
+        status: BookingStatus.PENDING,
+        startTime: new Date(Date.now() - 60 * 60 * 1000),
+      });
+      await expect(service.cancel(10, 5, 'PLAYER')).rejects.toThrow(BadRequestException);
+      expect(prisma.booking.update).not.toHaveBeenCalled();
+    });
+
+    it('preserves owner cancellation of a started booking', async () => {
+      prisma.booking.findUnique.mockResolvedValue({
+        ...activeBooking,
+        startTime: new Date(Date.now() - 60 * 60 * 1000),
+      });
+      prisma.booking.update.mockResolvedValue({ status: BookingStatus.CANCELLED });
+      await service.cancel(10, 2, 'COURT_OWNER');
+      expect(prisma.booking.update).toHaveBeenCalledTimes(1);
+    });
 
     it('should throw NotFoundException if booking does not exist', async () => {
       prisma.booking.findUnique.mockResolvedValue(null);

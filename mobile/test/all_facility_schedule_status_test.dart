@@ -60,6 +60,17 @@ class ScheduleFixture extends LiveBookingService {
   }
 }
 
+class LongCourtNameFixture extends ScheduleFixture {
+  LongCourtNameFixture() : super(99, 'Long Court Facility', 1);
+
+  @override
+  Future<Map<String, dynamic>> facility(int id) async {
+    final result = await super.facility(id);
+    (result['courts'] as List).first['name'] = 'Acceptance Court';
+    return result;
+  }
+}
+
 void main() {
   const facilities = [
     (4, 'Hai Chau Badminton', 4),
@@ -139,4 +150,31 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'long court name stays on one line without changing slot layout',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LiveFacilitySchedule(
+            facilityId: 99,
+            service: LongCourtNameFixture(),
+            now: () => DateTime.utc(2026, 11, 9, 4),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final courtLabel = tester.widget<Text>(
+        find.text('Acceptance Court').first,
+      );
+      expect(courtLabel.maxLines, 1);
+      expect(courtLabel.softWrap, false);
+      expect(courtLabel.overflow, TextOverflow.ellipsis);
+      expect(
+        find.byKey(const ValueKey('slot-9901-12:00 – 13:00')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

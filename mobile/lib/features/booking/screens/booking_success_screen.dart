@@ -19,6 +19,8 @@ class BookingSuccessScreen extends StatefulWidget {
   final String address;
   final String dateTimeText;
   final String totalPrice;
+  final String? bookingStatus;
+  final String? paymentStatus;
   final VoidCallback? onViewBookings;
   final VoidCallback? onBackHome;
 
@@ -32,6 +34,8 @@ class BookingSuccessScreen extends StatefulWidget {
     this.address = '123 Le Van Viet, D9, HCMC',
     this.dateTimeText = 'Sun, 20 Sep 2026 · 19:00 – 19:30',
     this.totalPrice = '100,000 VND',
+    this.bookingStatus,
+    this.paymentStatus,
     this.onViewBookings,
     this.onBackHome,
   });
@@ -169,10 +173,16 @@ class _BookingSuccessScreenState extends State<BookingSuccessScreen>
 
   // 3. Tiêu đề Booking Confirmed!
   Widget _buildTitles() {
+    final pending =
+        !widget.demo && widget.bookingStatus?.toUpperCase() == 'PENDING';
     return Column(
       children: [
         Text(
-          widget.demo ? 'Demo Booking Confirmed!' : 'Booking Confirmed!',
+          widget.demo
+              ? 'Demo Booking Confirmed!'
+              : pending
+              ? 'Booking Requested!'
+              : 'Booking Confirmed!',
           style: BookingTypography.inter(
             fontSize: 22,
             fontWeight: FontWeight.w700,
@@ -184,6 +194,8 @@ class _BookingSuccessScreenState extends State<BookingSuccessScreen>
         Text(
           widget.demo
               ? 'Saved for this session. No real court has been reserved.'
+              : pending
+              ? 'Your booking is awaiting court owner approval.'
               : 'Your court has been successfully reserved',
           style: BookingTypography.inter(
             fontSize: 13,
@@ -273,7 +285,9 @@ class _BookingSuccessScreenState extends State<BookingSuccessScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Total Paid',
+                widget.paymentStatus?.toUpperCase() == 'PAID'
+                    ? 'Total Paid'
+                    : 'Total Due',
                 style: BookingTypography.inter(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,

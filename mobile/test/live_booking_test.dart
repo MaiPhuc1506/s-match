@@ -746,6 +746,8 @@ void main() {
           await tester.tap(find.text('View My Bookings'));
           await tester.pumpAndSettle();
           expect(find.byType(BookingHistoryScreen), findsOneWidget);
+          await tester.tap(find.text('Past'));
+          await tester.pumpAndSettle();
           expect(find.text('Selected Facility'), findsOneWidget);
         }
         expect(tester.takeException(), isNull);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
 import 'dart:convert';
@@ -232,7 +233,9 @@ class _DevTestingHubState extends State<DevTestingHub> {
     final currentEmail = currentUser?['email'] as String?;
     final currentRole = currentUser?['role'] as String?;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
       backgroundColor: const Color(0xFFFAFBF9),
       body: SafeArea(
         child: RefreshIndicator(
@@ -302,6 +305,7 @@ class _DevTestingHubState extends State<DevTestingHub> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

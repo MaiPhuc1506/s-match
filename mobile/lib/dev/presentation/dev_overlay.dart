@@ -24,7 +24,7 @@ class DevGlobalOverlay extends StatefulWidget {
 
 class _DevGlobalOverlayState extends State<DevGlobalOverlay> {
   // Vị trí mặc định góc trên bên phải để không che logo/tiêu đề
-  Offset _position = const Offset(16, 60);
+  Offset? _position;
   bool _expanded = false;
 
   void _showDevMenu() {
@@ -156,15 +156,22 @@ class _DevGlobalOverlayState extends State<DevGlobalOverlay> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final height = constraints.maxHeight;
+      final position = _position ?? Offset(width - 44, height * .45);
+      return Stack(
       children: [
         // 1. Toàn bộ ứng dụng và cây Navigation
         widget.child,
 
         // 2. Nút nổi kéo thả luôn luôn hiển thị vĩnh viễn trên mọi màn hình
         Positioned(
-          left: _position.dx,
-          top: _position.dy,
+          left: (position.dx - (_expanded ? 72 : 0)).clamp(
+            0.0,
+            width - (_expanded ? 116 : 44),
+          ),
+          top: position.dy.clamp(0.0, height - 44),
           child: SafeArea(
             child: Semantics(
               label: 'Dev Hub',
@@ -173,7 +180,10 @@ class _DevGlobalOverlayState extends State<DevGlobalOverlay> {
               child: GestureDetector(
                 onPanUpdate: (details) {
                   setState(() {
-                    _position += details.delta;
+                    _position = Offset(
+                      (position.dx + details.delta.dx).clamp(0.0, width - 44),
+                      (position.dy + details.delta.dy).clamp(0.0, height - 44),
+                    );
                   });
                 },
                 onTap: _showDevMenu,
@@ -223,7 +233,8 @@ class _DevGlobalOverlayState extends State<DevGlobalOverlay> {
           ),
         ),
       ],
-    );
+      );
+    });
   }
 }
 

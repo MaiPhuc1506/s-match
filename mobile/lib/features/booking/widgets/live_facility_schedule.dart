@@ -413,6 +413,8 @@ class _LiveFacilityScheduleState extends State<LiveFacilitySchedule> {
                                 '$day · ${slot['startTime']}–${slot['endTime']}',
                             totalPrice:
                                 '${facilityPrice(booking['totalPrice'] as num)} VND',
+                            bookingStatus: booking['status']?.toString(),
+                            paymentStatus: booking['paymentStatus']?.toString(),
                             onViewBookings: () {
                               if (widget.onViewBookings != null) {
                                 widget.onViewBookings!();
@@ -489,7 +491,7 @@ class _LiveFacilityScheduleState extends State<LiveFacilitySchedule> {
         'No booking slots configured for this date. Choose another date.',
       );
     }
-    const labelWidth = 52.0;
+    const labelWidth = 82.0;
     const cellWidth = 60.0;
     return Container(
       padding: EdgeInsets.zero,
@@ -516,16 +518,20 @@ class _LiveFacilityScheduleState extends State<LiveFacilitySchedule> {
                     height: 48,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        court['name'].toString(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: BookingTypography.jakarta(
-                          fontSize: 11,
-                          fontWeight: court['id'] == courtId
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: BookingColors.textDark,
+                      child: Tooltip(
+                        message: court['name'].toString(),
+                        child: Text(
+                          court['name'].toString(),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: BookingTypography.jakarta(
+                            fontSize: 11,
+                            fontWeight: court['id'] == courtId
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: BookingColors.textDark,
+                          ),
                         ),
                       ),
                     ),

@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion_widgets.dart';
 import '../../auth/services/auth_service.dart';
 import '../../feedback/data/feedback_repository.dart';
 import '../../feedback/screens/live_match_feedback_screen.dart';
@@ -116,24 +118,104 @@ class _LiveOpenMatchScreenState extends State<LiveOpenMatchScreen> {
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              '${m['title'] ?? 'Open Match'}',
-              style: Theme.of(context).textTheme.headlineSmall,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: AppColors.mintSurface,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  child: Text(
+                    status == 'OPEN' ? 'OPEN MATCH' : status,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
-            Text('${facility['name'] ?? ''} · ${court['name'] ?? ''}'),
-            Text(schedule),
+            Text(
+              '${m['title'] ?? 'Open Match'}',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: AppColors.primaryDark,
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppPressFeedback(
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: .05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${facility['name'] ?? ''}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${court['name'] ?? ''}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const Divider(height: 24, color: AppColors.border),
+                    _detailLine(CupertinoIcons.calendar, schedule),
+                    const SizedBox(height: 9),
+                    _detailLine(
+                      CupertinoIcons.person_2,
+                      '${m['mode'] ?? ''} · Skill ${m['minSkillLevel'] ?? '—'}–${m['maxSkillLevel'] ?? '—'}',
+                    ),
+                    const SizedBox(height: 9),
+                    _detailLine(
+                      CupertinoIcons.group_solid,
+                      '$participantCount / $maxPlayers players',
+                    ),
+                  ],
+                ),
+              ),
+            ),
             if (m['description'] is String &&
                 (m['description'] as String).isNotEmpty)
-              Text(m['description'] as String),
-            Text(
-              '${m['mode'] ?? ''} · Skill ${m['minSkillLevel'] ?? '—'}–${m['maxSkillLevel'] ?? '—'}',
-            ),
-            Text(
-              '${m['participantCount'] ?? '—'} / ${m['maxPlayers'] ?? '—'} players',
-            ),
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(m['description'] as String),
+              ),
             if (!host && m['myStatus'] != null)
-              Text('Your status: ${m['myStatus']}'),
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'Your status: ${m['myStatus']}',
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             const SizedBox(height: 16),
             if (startsAt != null && started)
               const Text(
@@ -345,5 +427,13 @@ class _LiveOpenMatchScreenState extends State<LiveOpenMatchScreen> {
         );
       },
     ),
+  );
+
+  Widget _detailLine(IconData icon, String label) => Row(
+    children: [
+      Icon(icon, size: 16, color: AppColors.primary),
+      const SizedBox(width: 9),
+      Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
+    ],
   );
 }

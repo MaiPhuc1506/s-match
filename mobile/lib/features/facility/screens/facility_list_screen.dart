@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:mobile/core/theme/app_colors.dart';
@@ -80,7 +81,9 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
       (facility) =>
           '${facility.name} ${facility.address}'.toLowerCase().contains(_query),
     );
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SingleChildScrollView(
         child: Column(
@@ -176,6 +179,7 @@ class _FacilityListScreenState extends State<FacilityListScreen> {
         ),
       ),
       bottomNavigationBar: _buildBottomNavigation(),
+      ),
     );
   }
 

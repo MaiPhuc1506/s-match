@@ -1,7 +1,11 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_motion.dart';
+import '../../../core/theme/app_motion_widgets.dart';
 import '../../navigation/player_bottom_navigation.dart';
 import '../services/open_match_service.dart';
 import 'live_open_match_screen.dart';
@@ -106,14 +110,11 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: SizedBox(
             width: double.infinity,
-            child: CupertinoSegmentedControl<int>(
-              groupValue: section,
-              children: const {
-                0: Text('Discover'),
-                1: Text('My Matches'),
-                2: Text('Requests'),
-              },
-              onValueChanged: (value) {
+            child: _MatchSegmentedControl(
+              value: section,
+              labels: const ['Discover', 'My Matches', 'Requests'],
+              onChanged: (value) {
+                HapticFeedback.selectionClick();
                 section = value;
                 refresh();
               },
@@ -127,6 +128,15 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
             child: Row(
               children: [
                 TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    backgroundColor: date == null
+                        ? Colors.white
+                        : AppColors.mintSurface,
+                    shape: StadiumBorder(
+                      side: BorderSide(color: AppColors.border),
+                    ),
+                  ),
                   onPressed: () async {
                     final now = DateTime.now();
                     final selected = await showDatePicker(
@@ -136,6 +146,7 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
                       initialDate: date ?? now,
                     );
                     if (selected != null && mounted) {
+                      HapticFeedback.selectionClick();
                       date = selected;
                       refresh();
                     }
@@ -147,6 +158,7 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
                 PopupMenuButton<int>(
                   tooltip: 'Skill level',
                   onSelected: (value) {
+                    HapticFeedback.selectionClick();
                     skill = value == 0 ? null : value;
                     refresh();
                   },
@@ -155,12 +167,36 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
                     for (var i = 1; i <= 5; i++)
                       PopupMenuItem(value: i, child: Text('Skill $i')),
                   ],
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(skill == null ? 'Skill' : 'Skill $skill'),
+                  child: AnimatedContainer(
+                    duration: AppMotion.duration(context, 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    decoration: ShapeDecoration(
+                      color: skill == null
+                          ? Colors.white
+                          : AppColors.mintSurface,
+                      shape: const StadiumBorder(
+                        side: BorderSide(color: AppColors.border),
+                      ),
+                    ),
+                    child: Text(
+                      skill == null ? 'Skill' : 'Skill $skill',
+                      style: const TextStyle(color: AppColors.primary),
+                    ),
                   ),
                 ),
                 TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    backgroundColor: distanceKm == null
+                        ? Colors.white
+                        : AppColors.mintSurface,
+                    shape: const StadiumBorder(
+                      side: BorderSide(color: AppColors.border),
+                    ),
+                  ),
                   onPressed: nearby,
                   child: Text(
                     distanceKm == null ? 'Within 5 km' : 'Within 5 km ✓',
@@ -185,14 +221,11 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: SizedBox(
               width: double.infinity,
-              child: CupertinoSegmentedControl<int>(
-                groupValue: statusGroup,
-                children: const {
-                  0: Text('Upcoming'),
-                  1: Text('Completed'),
-                  2: Text('Cancelled'),
-                },
-                onValueChanged: (value) {
+              child: _MatchSegmentedControl(
+                value: statusGroup,
+                labels: const ['Upcoming', 'Completed', 'Cancelled'],
+                onChanged: (value) {
+                  HapticFeedback.selectionClick();
                   setState(() => statusGroup = value);
                 },
               ),
@@ -233,12 +266,36 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
                   .toList();
               if (data.isEmpty) {
                 return Center(
-                  child: Text(
-                    section == 0
-                        ? 'No open matches yet.'
-                        : section == 1
-                        ? 'No matches yet.'
-                        : 'No requests yet.',
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        CupertinoIcons.search,
+                        size: 26,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        section == 0
+                            ? 'No open matches yet.'
+                            : section == 1
+                            ? 'No matches yet.'
+                            : 'No requests yet.',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        section == 0
+                            ? 'Available matches will appear here.'
+                            : section == 1
+                            ? 'Your matches will appear here.'
+                            : 'Join requests will appear here.',
+                        style: const TextStyle(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }
@@ -270,46 +327,63 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
                       : section == 2
                       ? (match['myStatus'] ?? 'UNKNOWN')
                       : (match['status'] ?? 'OPEN');
-                  return Material(
-                    color: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: Color(0xFFE2ECE7)),
+                  return TweenAnimationBuilder<double>(
+                    key: ValueKey('match-entrance-${match['id']}'),
+                    tween: Tween(begin: 0, end: 1),
+                    duration: AppMotion.duration(context, 220),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, child) => Opacity(
+                      opacity: value,
+                      child: Transform.translate(
+                        offset: AppMotion.reduced(context)
+                            ? Offset.zero
+                            : Offset(0, 8 * (1 - value)),
+                        child: child,
+                      ),
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      key: ValueKey('open-match-${match['id']}'),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 6,
-                      ),
-                      title: Text(
-                        '${facility['name'] ?? match['title'] ?? 'Open Match'}',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Text(
-                          '${court['name'] ?? ''} · $date\n${match['participantCount'] ?? '—'}/${match['maxPlayers'] ?? '—'} players · $state',
+                    child: AppPressFeedback(
+                      child: Material(
+                        color: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          side: const BorderSide(color: Color(0xFFE2ECE7)),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          key: ValueKey('open-match-${match['id']}'),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 6,
+                          ),
+                          title: Text(
+                            '${facility['name'] ?? match['title'] ?? 'Open Match'}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              '${court['name'] ?? ''} · $date\n${match['participantCount'] ?? '—'}/${match['maxPlayers'] ?? '—'} players · $state',
+                            ),
+                          ),
+                          isThreeLine: true,
+                          trailing: const Icon(
+                            CupertinoIcons.chevron_right,
+                            size: 18,
+                            color: Color(0xFF006A4E),
+                          ),
+                          onTap: () => Navigator.of(context)
+                              .push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => LiveOpenMatchScreen(
+                                    matchId: (match['id'] as num).toInt(),
+                                  ),
+                                ),
+                              )
+                              .then((_) {
+                                if (mounted) refresh();
+                              }),
                         ),
                       ),
-                      isThreeLine: true,
-                      trailing: const Icon(
-                        CupertinoIcons.chevron_right,
-                        size: 18,
-                        color: Color(0xFF006A4E),
-                      ),
-                      onTap: () => Navigator.of(context)
-                          .push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => LiveOpenMatchScreen(
-                                matchId: (match['id'] as num).toInt(),
-                              ),
-                            ),
-                          )
-                          .then((_) {
-                            if (mounted) refresh();
-                          }),
                     ),
                   );
                 },
@@ -319,5 +393,82 @@ class _LiveOpenMatchListScreenState extends State<LiveOpenMatchListScreen> {
         ),
       ],
     ),
+  );
+}
+
+class _MatchSegmentedControl extends StatelessWidget {
+  const _MatchSegmentedControl({
+    required this.value,
+    required this.labels,
+    required this.onChanged,
+  });
+
+  final int value;
+  final List<String> labels;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      const inset = 4.0;
+      final segmentWidth = (constraints.maxWidth - inset * 2) / labels.length;
+      return SizedBox(
+        height: 44,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: AppColors.mintSurface,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Stack(
+            children: [
+              AnimatedPositioned(
+                duration: AppMotion.reduced(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                left: inset + segmentWidth * value,
+                top: inset,
+                width: segmentWidth,
+                height: 36,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < labels.length; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == value,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => onChanged(i),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: AppMotion.duration(context, 180),
+                              style: TextStyle(
+                                color: i == value
+                                    ? Colors.white
+                                    : AppColors.primaryDark,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                              child: Text(labels[i]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    },
   );
 }

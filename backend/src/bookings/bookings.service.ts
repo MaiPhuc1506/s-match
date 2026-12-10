@@ -264,6 +264,12 @@ export class BookingsService {
       throw new BadRequestException('Không thể hủy đơn đặt sân đã hoàn tất');
     }
 
+    // A player cannot release a court after play has started. Owners and admins
+    // keep their existing management permissions through this shared endpoint.
+    if (!isOwner && !isAdmin && booking.startTime <= new Date()) {
+      throw new BadRequestException('Không thể hủy đơn đặt sân đã bắt đầu');
+    }
+
     if (booking.match && booking.match.status !== 'CANCELLED' && booking.match.status !== 'COMPLETED') {
       await db.$queryRaw`SELECT id FROM "Match" WHERE id = ${booking.match.id} FOR UPDATE`;
       await db.match.updateMany({

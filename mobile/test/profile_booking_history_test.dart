@@ -21,8 +21,14 @@ void main() {
                 'id': 81,
                 'status': 'CONFIRMED',
                 'totalPrice': 125000,
-                'startTime': '2026-11-05T10:00:00Z',
-                'endTime': '2026-11-05T11:00:00Z',
+                'startTime': DateTime.now()
+                    .add(const Duration(days: 1))
+                    .toUtc()
+                    .toIso8601String(),
+                'endTime': DateTime.now()
+                    .add(const Duration(days: 1, hours: 1))
+                    .toUtc()
+                    .toIso8601String(),
                 'court': {
                   'name': 'API Court',
                   'courtType': 'OUTDOOR',

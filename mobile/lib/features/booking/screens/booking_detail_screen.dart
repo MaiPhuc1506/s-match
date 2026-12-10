@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import '../../court_map/widgets/facility_gallery.dart';
 import '../../../core/theme/app_motion_widgets.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../booking_theme.dart';
@@ -10,6 +13,8 @@ class BookingDetailScreen extends StatefulWidget {
   final bool readOnly;
   final String? photoAsset;
   final String bookingId;
+  final DateTime? startTime;
+  final DateTime Function()? now;
   final String facilityName;
   final String courtName;
   final String address;
@@ -28,6 +33,8 @@ class BookingDetailScreen extends StatefulWidget {
     this.readOnly = false,
     this.photoAsset,
     this.bookingId = '#SM20260920001',
+    this.startTime,
+    this.now,
     this.facilityName = 'Sunrise Badminton Club',
     this.courtName = 'Sân 3 · Indoor Badminton Court',
     this.address = '123 Le Van Viet, D9, HCMC',
@@ -46,9 +53,50 @@ class BookingDetailScreen extends StatefulWidget {
   State<BookingDetailScreen> createState() => _BookingDetailScreenState();
 }
 
-class _BookingDetailScreenState extends State<BookingDetailScreen> {
+class _BookingDetailScreenState extends State<BookingDetailScreen>
+    with WidgetsBindingObserver {
   bool cancelling = false;
   bool cancelled = false;
+  Timer? _startBoundaryTimer;
+
+  DateTime get _now => widget.now?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleStartBoundary();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookingDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.startTime != widget.startTime) _scheduleStartBoundary();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) setState(() {});
+  }
+
+  void _scheduleStartBoundary() {
+    _startBoundaryTimer?.cancel();
+    final start = widget.startTime;
+    if (start == null || widget.onCancelBooking == null) return;
+    final delay = start.difference(_now);
+    if (delay <= Duration.zero) return;
+    _startBoundaryTimer = Timer(delay, () {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _startBoundaryTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   bool get readOnly => widget.readOnly;
   String? get photoAsset => widget.photoAsset;
   String get bookingId => widget.bookingId;
@@ -65,96 +113,106 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   bool get canCancel =>
       !cancelled &&
       !cancelling &&
-      !['CANCELLED', 'COMPLETED'].contains(statusText.toUpperCase());
+      !['CANCELLED', 'COMPLETED'].contains(statusText.toUpperCase()) &&
+      (onCancelBooking == null ||
+          (widget.startTime != null && widget.startTime!.isAfter(_now)));
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: BookingColors.background,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          child: AppStaggeredColumn(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(context),
-              const SizedBox(height: 16),
-              _buildStatusAndIdRow(),
-              const SizedBox(height: 14),
-              _buildCourtCard(),
-              if (widget.paymentStatusText != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: BookingColors.cardBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: BookingColors.border),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Payment Status',
-                        style: BookingTypography.inter(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: BookingColors.textSecondary,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: widget.paymentStatusText!.toUpperCase() == 'PAID'
-                              ? BookingColors.badgeUpcomingBg
-                              : BookingColors.badgeCompletedBg,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          widget.paymentStatusText!.toUpperCase() == 'PAID'
-                              ? 'Paid'
-                              : widget.paymentStatusText!.toUpperCase() == 'UNKNOWN'
-                              ? 'Not tracked'
-                              : 'Unpaid · Pay at court',
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: BookingColors.background,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: AppStaggeredColumn(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(context),
+                const SizedBox(height: 16),
+                _buildStatusAndIdRow(),
+                const SizedBox(height: 14),
+                _buildCourtCard(),
+                if (widget.paymentStatusText != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BookingColors.cardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: BookingColors.border),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Payment Status',
                           style: BookingTypography.inter(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color:
-                                widget.paymentStatusText!.toUpperCase() == 'PAID'
-                                ? BookingColors.badgeUpcomingText
-                                : BookingColors.textDark,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: BookingColors.textSecondary,
                           ),
                         ),
-                      ),
-                    ],
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                widget.paymentStatusText!.toUpperCase() ==
+                                    'PAID'
+                                ? BookingColors.badgeUpcomingBg
+                                : BookingColors.badgeCompletedBg,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            widget.paymentStatusText!.toUpperCase() == 'PAID'
+                                ? 'Paid'
+                                : widget.paymentStatusText!.toUpperCase() ==
+                                      'UNKNOWN'
+                                ? 'Not tracked'
+                                : 'Unpaid · Pay at court',
+                            style: BookingTypography.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  widget.paymentStatusText!.toUpperCase() ==
+                                      'PAID'
+                                  ? BookingColors.badgeUpcomingText
+                                  : BookingColors.textDark,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-              const SizedBox(height: 20),
-              _buildBookingInformationSection(),
-              const SizedBox(height: 16),
-              if (!readOnly) _buildFacilityAndPolicyCard(context),
-              const SizedBox(height: 24),
-              if (cancelling) const Center(child: CircularProgressIndicator()),
-              if ((!readOnly || onCancelBooking != null) && canCancel)
-                _buildCancelButton(context),
-              if (widget.onOrganizeMatch != null && !cancelled) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: widget.onOrganizeMatch,
-                    child: const Text('Organize Open Match'),
+                ],
+                const SizedBox(height: 20),
+                _buildBookingInformationSection(),
+                const SizedBox(height: 16),
+                if (!readOnly) _buildFacilityAndPolicyCard(context),
+                const SizedBox(height: 24),
+                if (cancelling)
+                  const Center(child: CircularProgressIndicator()),
+                if ((!readOnly || onCancelBooking != null) && canCancel)
+                  _buildCancelButton(context),
+                if (widget.onOrganizeMatch != null && !cancelled) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: widget.onOrganizeMatch,
+                      child: const Text('Organize Open Match'),
+                    ),
                   ),
-                ),
+                ],
+                const SizedBox(height: 24),
               ],
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
         ),
       ),
@@ -236,7 +294,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                     ? 'Cancelled'
                     : statusText.toUpperCase() == 'COMPLETED'
                     ? 'Completed'
-                    : 'Upcoming',
+                    : statusText,
                 style: BookingTypography.inter(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -641,6 +699,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   void _confirmCancelDialog(BuildContext context) {
+    if (!canCancel) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -679,6 +738,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             onPressed: () async {
               if (cancelling) return;
               Navigator.pop(ctx);
+              if (!canCancel) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'This booking has started and can no longer be cancelled.',
+                    ),
+                  ),
+                );
+                if (mounted) setState(() {});
+                return;
+              }
               if (onCancelBooking != null) {
                 setState(() => cancelling = true);
                 try {
@@ -687,9 +757,12 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 } catch (_) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'Could not cancel booking. Refresh history and try again.',
+                          widget.startTime != null &&
+                                  !widget.startTime!.isAfter(_now)
+                              ? 'This booking has started and can no longer be cancelled.'
+                              : 'Could not cancel booking. Refresh history and try again.',
                         ),
                       ),
                     );

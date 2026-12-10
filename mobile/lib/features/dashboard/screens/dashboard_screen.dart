@@ -1439,7 +1439,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: DashboardMetric(
                 'Collected',
                 _compactCurrency(analytics?.collectedRevenue),
-                'Paid · $_period',
+                'Paid · $_adminPeriod',
                 palette: p,
                 icon: 'metric.value',
                 compact: true,
@@ -1450,7 +1450,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               child: DashboardMetric(
                 'Outstanding',
                 _compactCurrency(analytics?.outstandingRevenue),
-                'Unpaid · $_period',
+                'Unpaid · $_adminPeriod',
                 palette: p,
                 icon: 'owner.imgIconCalendar',
                 compact: true,

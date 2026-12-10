@@ -13,6 +13,7 @@ void main() {
             readOnly: true,
             bookingId: '141',
             statusText: 'CONFIRMED',
+            startTime: DateTime.now().add(const Duration(days: 1)),
             onCancelBooking: () async {
               calls++;
             },
@@ -43,6 +44,7 @@ void main() {
         home: BookingDetailScreen(
           readOnly: true,
           statusText: 'CONFIRMED',
+          startTime: DateTime.now().add(const Duration(days: 1)),
           onCancelBooking: () async => throw StateError('network'),
         ),
       ),
@@ -53,7 +55,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Yes, Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('CONFIRMED'), findsOneWidget);
+    expect(find.text('CONFIRMED'), findsWidgets);
     expect(find.text('Cancel Booking'), findsOneWidget);
     expect(find.textContaining('Could not cancel'), findsOneWidget);
   });
