@@ -269,6 +269,18 @@ describe('Authentication sessions (Prisma mock)', () => {
     (user as any).status = 'ACTIVE';
   });
 
+  it.each(['OWNER_APPROVAL_PENDING', 'Policy violation'])(
+    'revokes stale refresh sessions when the account is blocked: %s',
+    async (banReason) => {
+      const { result, session } = await login();
+      Object.assign(user, { status: 'BANNED', banReason });
+      await expect(service.refreshTokens(result.refreshToken)).rejects.toThrow(
+        banReason === 'OWNER_APPROVAL_PENDING' ? 'đang chờ Admin phê duyệt' : 'đã bị khóa',
+      );
+      expect(session.revokedAt).toBeInstanceOf(Date);
+    },
+  );
+
   it('rejects access immediately after logout', async () => {
     const { result, claims } = await login();
     await service.logout(user.id, claims.sid);

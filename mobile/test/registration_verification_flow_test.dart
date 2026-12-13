@@ -8,6 +8,17 @@ import 'package:mobile/features/auth/screens/login_screen.dart';
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  testWidgets('pending Owner is told to await Admin approval', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: VerifyCodeScreen(
+        email: 'owner@example.test',
+        registration: true,
+        pendingOwnerApproval: true,
+      ),
+    ));
+    expect(find.textContaining('requires Admin approval'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'registration OTP returns to Login without requesting a reset token',
     (tester) async {

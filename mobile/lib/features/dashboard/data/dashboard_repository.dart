@@ -545,7 +545,9 @@ class DashboardRepository {
               .map((raw) {
                 final p = Map<String, dynamic>.from(raw as Map);
                 final rawUserStatus = p['status']?.toString().toUpperCase();
-                final userStatus = rawUserStatus == 'BANNED'
+                final userStatus = rawUserStatus == 'BANNED' && p['banReason'] == 'OWNER_APPROVAL_PENDING'
+                    ? 'Pending approval'
+                    : rawUserStatus == 'BANNED'
                     ? 'Banned'
                     : rawUserStatus == 'ACTIVE'
                     ? 'Active'

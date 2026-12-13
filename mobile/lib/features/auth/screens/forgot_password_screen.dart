@@ -96,8 +96,10 @@ class VerifyCodeScreen extends StatefulWidget {
     super.key,
     this.email = '',
     this.registration = false,
+    this.pendingOwnerApproval = false,
   });
   final bool registration;
+  final bool pendingOwnerApproval;
   final String email;
   @override
   State<VerifyCodeScreen> createState() => _VerifyCodeScreenState();
@@ -145,7 +147,9 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
     title: 'Verify Code',
     illustration: 'shield',
     stage: 3,
-    description: 'Enter the 6-digit code sent\nto your email.',
+    description: widget.pendingOwnerApproval
+        ? 'Verify your email. Your Court Owner account\nrequires Admin approval before sign-in.'
+        : 'Enter the 6-digit code sent\nto your email.',
     action: 'Verify',
     error: error,
     onAction: () async {
@@ -173,7 +177,9 @@ class _VerifyCodeScreenState extends State<VerifyCodeScreen> {
             (_) => false,
           );
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Email verified. Please sign in.')),
+            SnackBar(content: Text(widget.pendingOwnerApproval
+                ? 'Email verified. Your Court Owner account is awaiting Admin approval.'
+                : 'Email verified. Please sign in.')),
           );
           return;
         }

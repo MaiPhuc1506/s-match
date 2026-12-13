@@ -100,6 +100,19 @@ describe('Register (Prisma mock)', () => {
     expect(JSON.stringify(response)).not.toContain(storedHash);
   });
 
+  it('creates a Court Owner when explicitly requested', async () => {
+    const response = await register({ ...validInput, registrationRole: 'COURT_OWNER' });
+    expect(prisma.user.create.mock.calls[0][0].data.role.connectOrCreate.where.name).toBe(RoleName.COURT_OWNER);
+    expect(prisma.user.create.mock.calls[0][0].data).toMatchObject({ status: 'BANNED', banReason: 'OWNER_APPROVAL_PENDING' });
+    expect(response.data.role).toBe('Court Owner');
+  });
+
+  it('rejects an Admin registrationRole at validation and service layers', async () => {
+    await expect(register({ ...validInput, registrationRole: 'ADMIN' })).rejects.toThrow(BadRequestException);
+    await expect(service.register({ ...validInput, registrationRole: 'ADMIN' } as unknown as RegisterDto)).rejects.toThrow(BadRequestException);
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
   it('allows the optional phoneNumber to be omitted', async () => {
     const { phoneNumber: _phoneNumber, ...input } = validInput;
     await register(input);

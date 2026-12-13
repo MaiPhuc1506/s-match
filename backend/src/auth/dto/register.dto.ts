@@ -1,8 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 
 export class RegisterDto {
+  @ApiPropertyOptional({ enum: ['PLAYER', 'COURT_OWNER'] })
+  @IsOptional()
+  @IsIn(['PLAYER', 'COURT_OWNER'])
+  registrationRole?: 'PLAYER' | 'COURT_OWNER';
+
   @ApiProperty({ example: 'player1@smatch.vn', description: 'Địa chỉ email người dùng' })
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
   @IsEmail()

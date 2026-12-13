@@ -437,8 +437,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
       return;
     }
-    final isBanned = u.status == 'Banned';
-    final actionLabel = isBanned ? 'Unban User' : 'Ban User';
+    final isPending = u.status == 'Pending approval';
+    final isBanned = u.status == 'Banned' || isPending;
+    final actionLabel = isPending ? 'Approve Owner' : (isBanned ? 'Unban User' : 'Ban User');
     final action = await dashboardOptions(
       context,
       p,
@@ -451,7 +452,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isBanned ? 'Unban User?' : 'Ban User?'),
+        title: Text(isPending ? 'Approve Owner?' : (isBanned ? 'Unban User?' : 'Ban User?')),
         content: Text(
           isBanned
               ? 'Restore access for ${u.name}?'
@@ -467,7 +468,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               backgroundColor: isBanned ? p.brand : const Color(0xFFAD2929),
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(isBanned ? 'Unban' : 'Ban'),
+            child: Text(isPending ? 'Approve' : (isBanned ? 'Unban' : 'Ban')),
           ),
         ],
       ),
@@ -482,7 +483,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isBanned ? 'User unbanned.' : 'User banned.')),
+        SnackBar(content: Text(isPending ? 'Owner approved.' : (isBanned ? 'User unbanned.' : 'User banned.'))),
       );
       _reload();
     } catch (_) {

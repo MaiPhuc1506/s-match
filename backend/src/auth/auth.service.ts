@@ -20,6 +20,8 @@ import { AuthTokensService } from './auth-tokens.service';
 import { OAuth2Client } from 'google-auth-library';
 
 const google = new OAuth2Client();
+const OWNER_PENDING_REASON = 'OWNER_APPROVAL_PENDING';
+
 const LOGIN_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILED_LOGIN_ATTEMPTS = 10;
 
@@ -62,6 +64,10 @@ export class AuthService {
   }
 
   async register(registerDto: RegisterDto) {
+    const registrationRole = registerDto.registrationRole ?? RoleName.PLAYER;
+    if (registrationRole !== RoleName.PLAYER && registrationRole !== RoleName.COURT_OWNER) {
+      throw new BadRequestException('Invalid registration role');
+    }
     const email = registerDto.email.trim().toLowerCase();
     const existingUser = await this.prisma.user.findFirst({
       where: { email: { equals: email, mode: 'insensitive' } },
@@ -81,10 +87,11 @@ export class AuthService {
           password: hashedPassword,
           fullName: registerDto.fullName,
           phone: registerDto.phoneNumber,
+          ...(registrationRole === RoleName.COURT_OWNER ? { status: UserStatus.BANNED, banReason: OWNER_PENDING_REASON, bannedAt: new Date() } : {}),
           role: {
             connectOrCreate: {
-              where: { name: RoleName.PLAYER },
-              create: { name: RoleName.PLAYER },
+              where: { name: registrationRole },
+              create: { name: registrationRole },
             },
           },
         },
@@ -102,8 +109,7 @@ export class AuthService {
           id: newUser.id,
           email: newUser.email,
           fullName: newUser.fullName,
-          // Preserve the existing Register response; the stored role is PLAYER.
-          role: 'Player',
+          role: registrationRole === RoleName.COURT_OWNER ? 'Court Owner' : 'Player',
         },
       };
     } catch (error) {
@@ -141,7 +147,7 @@ export class AuthService {
   }
 
   if (user.status === UserStatus.BANNED) {
-    throw new ForbiddenException('Tài khoản của bạn đã bị khóa bởi quản trị viên');
+    throw new ForbiddenException(user.banReason === OWNER_PENDING_REASON ? 'Tài khoản Court Owner đang chờ Admin phê duyệt.' : 'Tài khoản của bạn đã bị khóa bởi quản trị viên');
   }
 
   if (user.registrationVerification && !user.registrationVerification.verifiedAt) {
@@ -167,7 +173,9 @@ export class AuthService {
     }
   }
 
-  async loginGoogle(idToken: string) {
+  async loginGoogle(idToken: string, requestedRole?: 'PLAYER' | 'COURT_OWNER') {
+    if (requestedRole !== undefined && requestedRole !== RoleName.PLAYER && requestedRole !== RoleName.COURT_OWNER) throw new BadRequestException('Invalid registration role');
+    const registrationRole = requestedRole ?? RoleName.PLAYER;
     const { subject, email, name } = await this.googleIdentity(idToken);
     const bound = async () => (await this.prisma.googleIdentity.findUnique({
       where: { subject }, select: { user: { include: { role: true } } },
@@ -178,9 +186,10 @@ export class AuthService {
       if (existing) throw new ConflictException('Sign in to the existing account before linking Google');
       try {
         user = await this.prisma.user.create({ data: {
-          googleIdentity: { create: { subject, onboardingPending: true } }, email, fullName: name,
+          googleIdentity: { create: { subject, onboardingPending: registrationRole === RoleName.PLAYER } }, email, fullName: name,
+          ...(registrationRole === RoleName.COURT_OWNER ? { status: UserStatus.BANNED, banReason: OWNER_PENDING_REASON, bannedAt: new Date() } : {}),
           password: await bcrypt.hash(randomUUID() + randomUUID(), 12),
-          role: { connectOrCreate: { where: { name: RoleName.PLAYER }, create: { name: RoleName.PLAYER } } },
+          role: { connectOrCreate: { where: { name: registrationRole }, create: { name: registrationRole } } },
         }, include: { role: true } });
       } catch (error) {
         if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
@@ -188,8 +197,9 @@ export class AuthService {
         if (!user) throw new ConflictException('Sign in to the existing account before linking Google');
       }
     }
+    if (requestedRole && user.role.name !== requestedRole) throw new ConflictException('This Google account already has a different role');
     if (user.status === UserStatus.BANNED) {
-      throw new ForbiddenException('Tài khoản của bạn đã bị khóa bởi quản trị viên');
+      throw new ForbiddenException(user.banReason === OWNER_PENDING_REASON ? 'Tài khoản Court Owner đang chờ Admin phê duyệt.' : 'Tài khoản của bạn đã bị khóa bởi quản trị viên');
     }
     await this.prisma.registrationVerification.updateMany({
       where: { userId: user.id, verifiedAt: null },
@@ -268,7 +278,7 @@ export class AuthService {
     const payload = await this.tokens.verify(refreshToken, 'refresh');
     const session = await this.prisma.refreshSession.findUnique({
       where: { id: payload.sid },
-      include: { user: { select: { id: true, email: true, role: { select: { name: true } }, registrationVerification: true } } },
+      include: { user: { select: { id: true, email: true, status: true, banReason: true, role: { select: { name: true } }, registrationVerification: true } } },
     });
     if (!session || (session.user?.registrationVerification && !session.user.registrationVerification.verifiedAt) || session.userId !== payload.sub || session.revokedAt || session.expiresAt <= new Date()) {
       throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
@@ -278,6 +288,12 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token không hợp lệ hoặc đã hết hạn');
     }
     const user = session.user;
+    if (user?.status === UserStatus.BANNED) {
+      await this.revokeSession(payload.sub, payload.sid);
+      throw new ForbiddenException(user.banReason === OWNER_PENDING_REASON
+        ? 'Tài khoản Court Owner đang chờ Admin phê duyệt.'
+        : 'Tài khoản của bạn đã bị khóa bởi quản trị viên');
+    }
     const role = user?.role?.name;
     if (!user || !role || !Object.values(RoleName).includes(role)) {
       await this.revokeSession(payload.sub, payload.sid);

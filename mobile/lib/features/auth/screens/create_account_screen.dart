@@ -39,6 +39,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -73,23 +74,13 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       return;
     }
 
-    if (_selectedRole == 'Court Owner') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Court Owner accounts are created by the system administrator. Please contact your administrator to request access.',
-          ),
-        ),
-      );
-      return;
-    }
-
     setState(() => _isLoading = true);
 
     final result = await AuthService.instance.register(
       email: email,
       password: password,
       fullName: name,
+      registrationRole: _selectedRole == 'Court Owner' ? 'COURT_OWNER' : null,
     );
 
     if (!mounted) return;
@@ -111,7 +102,11 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       setState(() => _isLoading = false);
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => VerifyCodeScreen(email: email, registration: true),
+          builder: (_) => VerifyCodeScreen(
+            email: email,
+            registration: true,
+            pendingOwnerApproval: _selectedRole == 'Court Owner',
+          ),
         ),
       );
       return;

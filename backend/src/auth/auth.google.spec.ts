@@ -34,6 +34,32 @@ describe('Google auth (mock provider and Prisma)', () => {
     else process.env.GOOGLE_SERVER_CLIENT_ID = oldAudience;
   });
 
+  it('creates a pending Google owner without issuing a session', async () => {
+    db.user.create.mockResolvedValue({ ...user, role: { name: 'COURT_OWNER' }, status: 'BANNED', banReason: 'OWNER_APPROVAL_PENDING' });
+    await expect(service.loginGoogle('token', 'COURT_OWNER')).rejects.toThrow('đang chờ Admin phê duyệt');
+    expect(db.user.create.mock.calls[0][0].data).toMatchObject({ status: 'BANNED', banReason: 'OWNER_APPROVAL_PENDING', googleIdentity: { create: { onboardingPending: false } } });
+    expect(db.refreshSession.create).not.toHaveBeenCalled();
+  });
+
+  it('allows an approved Google owner to sign in with the original role', async () => {
+    const owner = { ...user, role: { name: 'COURT_OWNER' }, status: 'ACTIVE', banReason: null };
+    db.googleIdentity.findUnique.mockResolvedValueOnce({ user: owner }).mockResolvedValueOnce({ onboardingPending: false });
+    await expect(service.loginGoogle('token')).resolves.toMatchObject({ user: { role: 'COURT_OWNER' }, needsOnboarding: false });
+    expect(db.refreshSession.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not replace an existing Google player role', async () => {
+    db.googleIdentity.findUnique.mockResolvedValueOnce({ user });
+    await expect(service.loginGoogle('token', 'COURT_OWNER')).rejects.toBeInstanceOf(ConflictException);
+    expect(db.user.create).not.toHaveBeenCalled();
+    expect(db.refreshSession.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a manipulated Google Admin role', async () => {
+    await expect(service.loginGoogle('token', 'ADMIN' as any)).rejects.toThrow();
+    expect(db.user.create).not.toHaveBeenCalled();
+  });
+
   it('rejects unconfigured, invalid and unverified identity without creating a session', async () => {
     delete process.env.GOOGLE_SERVER_CLIENT_ID;
     await expect(service.loginGoogle('token')).rejects.toBeInstanceOf(ServiceUnavailableException);

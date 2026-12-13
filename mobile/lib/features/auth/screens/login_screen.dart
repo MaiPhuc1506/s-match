@@ -75,8 +75,19 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleGoogleLogin() async {
     if (_isLoading) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Tiếp tục với Google'),
+        children: [
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'LOGIN'), child: const Text('Đăng nhập / đăng ký Player')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, 'COURT_OWNER'), child: const Text('Đăng ký Court Owner')),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
     setState(() => _isLoading = true);
-    final result = await AuthService.instance.loginWithGoogle();
+    final result = await AuthService.instance.loginWithGoogle(registrationRole: choice == 'COURT_OWNER' ? choice : null);
     if (!mounted) return;
     setState(() => _isLoading = false);
     if (result != null) _handleAuthResult(result);

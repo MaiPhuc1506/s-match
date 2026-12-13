@@ -170,7 +170,7 @@ class AuthService {
     }
   }
 
-  Future<AuthResult?> loginWithGoogle() async {
+  Future<AuthResult?> loginWithGoogle({String? registrationRole}) async {
     const configuredServerId = String.fromEnvironment(
       'GOOGLE_SERVER_CLIENT_ID',
     );
@@ -204,7 +204,7 @@ class AuthService {
       }
       final response = await _client.dio.post<Map<String, dynamic>>(
         '/auth/google',
-        data: {'idToken': idToken},
+        data: {'idToken': idToken, if (registrationRole == 'COURT_OWNER') 'registrationRole': registrationRole},
       );
       if (startingToken != _client.token) return null;
       final data = response.data;
@@ -229,7 +229,10 @@ class AuthService {
       if (error.code == GoogleSignInExceptionCode.canceled) return null;
       return AuthResult.failure('Google Sign-In could not be completed.');
     } on DioException catch (error) {
+      final detail = error.response?.data is Map ? error.response?.data['message'] : null;
       return AuthResult.failure(switch (error.response?.statusCode) {
+        403 when detail is String => detail,
+        409 when detail == 'This Google account already has a different role' => 'Tài khoản Google đã có vai trò khác.',
         409 => 'This email already has an account. Sign in with your password.',
         503 => 'Google Sign-In is not configured on the server.',
         _ => 'Google Sign-In could not be completed.',
@@ -300,6 +303,7 @@ class AuthService {
     required String password,
     required String fullName,
     String? phoneNumber,
+    String? registrationRole,
   }) async {
     try {
       final response = await _client.dio.post(
@@ -308,6 +312,7 @@ class AuthService {
           'email': email.trim().toLowerCase(),
           'password': password,
           'fullName': fullName.trim(),
+          if (registrationRole == 'COURT_OWNER') 'registrationRole': registrationRole,
           if (phoneNumber != null && phoneNumber.trim().isNotEmpty)
             'phoneNumber': phoneNumber.trim(),
         },

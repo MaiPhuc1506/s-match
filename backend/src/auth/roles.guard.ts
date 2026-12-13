@@ -40,7 +40,7 @@ export class RolesGuard implements CanActivate {
         userId: true,
         expiresAt: true,
         revokedAt: true,
-        user: { select: { id: true, email: true, status: true, registrationVerification: { select: { verifiedAt: true } }, role: { select: { name: true } } } },
+        user: { select: { id: true, email: true, status: true, banReason: true, registrationVerification: { select: { verifiedAt: true } }, role: { select: { name: true } } } },
       },
     });
     if (
@@ -54,7 +54,9 @@ export class RolesGuard implements CanActivate {
       throw new ForbiddenException('Verify your email before accessing this feature.');
     }
     if (session.user.status === 'BANNED') {
-      throw new ForbiddenException('Tài khoản của bạn đã bị khóa bởi quản trị viên');
+      throw new ForbiddenException(session.user.banReason === 'OWNER_APPROVAL_PENDING'
+        ? 'Tài khoản Court Owner đang chờ Admin phê duyệt.'
+        : 'Tài khoản của bạn đã bị khóa bởi quản trị viên');
     }
     request.user = { ...payload, email: session.user.email, role: session.user.role.name };
     if (requiredRoles && !requiredRoles.includes(request.user.role)) {

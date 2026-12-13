@@ -8,7 +8,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto.js';
 import { RolesGuard } from './roles.guard.js';
 import { Roles } from './roles.decorator.js';
 import { Role } from './roles.enum.js';
-import { GoogleLoginDto } from './dto/google-login.dto.js';
+import { GoogleLoginDto, GoogleRegistrationDto } from './dto/google-login.dto.js';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -33,8 +33,8 @@ export class AuthController {
   }
 
   @Post('google')
-  loginGoogle(@Body() dto: GoogleLoginDto) {
-    return this.authService.loginGoogle(dto.idToken);
+  loginGoogle(@Body() dto: GoogleRegistrationDto) {
+    return this.authService.loginGoogle(dto.idToken, dto.registrationRole);
   }
 
   @Get('google/onboarding')
