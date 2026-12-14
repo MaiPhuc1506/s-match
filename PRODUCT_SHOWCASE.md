@@ -11,18 +11,20 @@ Find a nearby venue. Request a priced court slot and wait for owner approval. Or
 
 ## The product gallery
 
-Six approved compositions, presented together. **Tap any image for its original 1320 × 2868 PNG.** On a narrow screen, swipe the gallery horizontally to inspect each composition.
+Six approved compositions, presented together. **Tap any image for its original 1320 × 2868 PNG.** A two-column layout keeps the gallery readable on GitHub desktop and mobile.
 
 <table>
 <tr>
-<td align="center" width="33%"><a href="https://maiphuc1506.github.io/s-match/assets/01-find-your-perfect-match.png"><img src="https://maiphuc1506.github.io/s-match/assets/01-find-your-perfect-match-small.webp" width="260" alt="Find your people. Original S-Match product composition"></a><br><sub>PLAYER · OPEN MATCHES</sub><br><strong>Find your people.</strong><br>Inspect a genuine Open Match before joining.</td>
-<td align="center" width="33%"><a href="https://maiphuc1506.github.io/s-match/assets/02-discover-nearby-courts.png"><img src="https://maiphuc1506.github.io/s-match/assets/02-discover-nearby-courts-small.webp" width="260" alt="Find your next court. Original S-Match product composition"></a><br><sub>PLAYER · DISCOVERY</sub><br><strong>Find your next court.</strong><br>Explore nearby venues and their court information.</td>
-<td align="center" width="33%"><a href="https://maiphuc1506.github.io/s-match/assets/03-book-your-court-easily.png"><img src="https://maiphuc1506.github.io/s-match/assets/03-book-your-court-easily-small.webp" width="260" alt="Make a reservation. Original S-Match product composition"></a><br><sub>PLAYER · BOOKING</sub><br><strong>Make a reservation.</strong><br>Select a slot; owner approval confirms the booking.</td>
+<td align="center" width="50%"><a href="https://maiphuc1506.github.io/s-match/assets/01-find-your-perfect-match.png"><img src="https://maiphuc1506.github.io/s-match/assets/01-find-your-perfect-match-small.webp" width="260" alt="Find your people. Original S-Match product composition"></a><br><sub>PLAYER · MATCHES</sub><br><strong>Find your people.</strong><br>Inspect the session.</td>
+<td align="center" width="50%"><a href="https://maiphuc1506.github.io/s-match/assets/02-discover-nearby-courts.png"><img src="https://maiphuc1506.github.io/s-match/assets/02-discover-nearby-courts-small.webp" width="260" alt="Find your next court. Original S-Match product composition"></a><br><sub>PLAYER · DISCOVERY</sub><br><strong>Find your next court.</strong><br>Explore nearby venues.</td>
 </tr>
 <tr>
-<td align="center" width="33%"><a href="https://maiphuc1506.github.io/s-match/assets/04-connect-play-improve.png"><img src="https://maiphuc1506.github.io/s-match/assets/04-connect-play-improve-small.webp" width="260" alt="Keep growing. Original S-Match product composition"></a><br><sub>PLAYER · PROFILE</sub><br><strong>Keep growing.</strong><br>Six-axis skills and community reliability stay distinct.</td>
-<td align="center" width="33%"><a href="https://maiphuc1506.github.io/s-match/assets/05-manage-courts-efficiently.png"><img src="https://maiphuc1506.github.io/s-match/assets/05-manage-courts-efficiently-small.webp" width="260" alt="Run your courts. Original S-Match product composition"></a><br><sub>COURT OWNER</sub><br><strong>Run your courts.</strong><br>Manage facilities, schedules and pending reservations.</td>
-<td align="center" width="33%"><a href="https://maiphuc1506.github.io/s-match/assets/06-insights-that-matter.png"><img src="https://maiphuc1506.github.io/s-match/assets/06-insights-that-matter-small.webp" width="260" alt="See the bigger picture. Original S-Match product composition"></a><br><sub>ADMIN · ANALYTICS</sub><br><strong>See the bigger picture.</strong><br>Review operations and recorded payment status.</td>
+<td align="center" width="50%"><a href="https://maiphuc1506.github.io/s-match/assets/03-book-your-court-easily.png"><img src="https://maiphuc1506.github.io/s-match/assets/03-book-your-court-easily-small.webp" width="260" alt="Make a reservation. Original S-Match product composition"></a><br><sub>PLAYER · BOOKING</sub><br><strong>Make a reservation.</strong><br>Request an available slot.</td>
+<td align="center" width="50%"><a href="https://maiphuc1506.github.io/s-match/assets/04-connect-play-improve.png"><img src="https://maiphuc1506.github.io/s-match/assets/04-connect-play-improve-small.webp" width="260" alt="Keep growing. Original S-Match product composition"></a><br><sub>PLAYER · PROFILE</sub><br><strong>Keep growing.</strong><br>Track skills and activity.</td>
+</tr>
+<tr>
+<td align="center" width="50%"><a href="https://maiphuc1506.github.io/s-match/assets/05-manage-courts-efficiently.png"><img src="https://maiphuc1506.github.io/s-match/assets/05-manage-courts-efficiently-small.webp" width="260" alt="Run your courts. Original S-Match product composition"></a><br><sub>COURT OWNER</sub><br><strong>Run your courts.</strong><br>Manage venues and bookings.</td>
+<td align="center" width="50%"><a href="https://maiphuc1506.github.io/s-match/assets/06-insights-that-matter.png"><img src="https://maiphuc1506.github.io/s-match/assets/06-insights-that-matter-small.webp" width="260" alt="See the bigger picture. Original S-Match product composition"></a><br><sub>ADMIN</sub><br><strong>See the bigger picture.</strong><br>Review recorded operations.</td>
 </tr>
 </table>
 
