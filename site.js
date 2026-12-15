@@ -151,22 +151,75 @@
     updateScore();
   }
 
-  // No film URL, player link or video download until an actual film is configured.
+  // The poster remains a direct MP4 link without JS or native dialog support.
+  // Source assignment and play() happen only inside the trusted Play interaction.
   const video = document.querySelector('#product-film');
-  const filmButton = document.querySelector('#film-trigger');
   const filmDialog = document.querySelector('#film-dialog');
-  if (video?.dataset.src && filmButton && filmDialog && typeof filmDialog.showModal === 'function') {
-    filmButton.hidden = false;
-    filmButton.addEventListener('click', () => {
+  const filmTriggers = [...document.querySelectorAll('[data-play-film]')];
+  let filmTrigger;
+  if (video?.dataset.src && filmDialog && typeof filmDialog.showModal === 'function') {
+    const status = filmDialog.querySelector('.film-status');
+    const openFilm = trigger => {
+      filmTrigger = trigger;
+      status.hidden = true;
       if (!video.getAttribute('src')) {
         if (video.dataset.poster) video.poster = video.dataset.poster;
         video.src = video.dataset.src;
       }
+      if (video.ended) video.currentTime = 0;
       filmDialog.showModal();
       document.body.classList.add('dialog-open');
+      const playback = video.play();
+      playback?.catch(() => {
+        if (!filmDialog.open) return;
+        status.textContent = 'Use the video controls to start playback.';
+        status.hidden = false;
+      });
+    };
+    filmTriggers.forEach(trigger => {
+      trigger.setAttribute('role', 'button');
+      trigger.setAttribute('aria-haspopup', 'dialog');
+      trigger.setAttribute('aria-controls', 'film-dialog');
+      trigger.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        openFilm(trigger);
+      });
+      trigger.addEventListener('keydown', event => {
+        if (event.key === ' ') { event.preventDefault(); trigger.click(); }
+      });
     });
-    filmDialog.querySelector('.close-film').addEventListener('click', () => filmDialog.close());
-    filmDialog.addEventListener('close', () => { video.pause(); document.body.classList.remove('dialog-open'); filmButton.focus({preventScroll: true}); });
-    filmDialog.addEventListener('click', event => { if (event.target === filmDialog) filmDialog.close(); });
+    filmDialog.querySelector('.film-native-link a').addEventListener('click', () => video.pause());
+    const closeFilm = () => { video.pause(); filmDialog.close(); };
+    filmDialog.querySelector('.close-film').addEventListener('click', closeFilm);
+    filmDialog.addEventListener('cancel', () => video.pause());
+    filmDialog.addEventListener('close', () => {
+      video.pause();
+      document.body.classList.remove('dialog-open');
+      filmTrigger?.focus({preventScroll: true});
+    });
+    filmDialog.addEventListener('click', event => { if (event.target === filmDialog) closeFilm(); });
+    video.addEventListener('error', () => {
+      if (!filmDialog.open) return;
+      status.textContent = 'The film could not be loaded. Open the direct video link or try again.';
+      status.hidden = false;
+    });
+    const fullscreen = filmDialog.querySelector('.film-fullscreen');
+    if (typeof video.requestFullscreen === 'function' || typeof video.webkitEnterFullscreen === 'function') {
+      fullscreen.hidden = false;
+      fullscreen.addEventListener('click', () => {
+        if (typeof video.requestFullscreen === 'function') {
+          video.requestFullscreen().catch(() => {
+            status.textContent = 'Use the native video controls for fullscreen playback.';
+            status.hidden = false;
+          });
+        } else {
+          try { video.webkitEnterFullscreen(); } catch (_) {
+            status.textContent = 'Use the native video controls for fullscreen playback.';
+            status.hidden = false;
+          }
+        }
+      });
+    }
   }
 })();
