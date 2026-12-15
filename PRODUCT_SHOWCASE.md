@@ -58,7 +58,7 @@ These images preserve real iOS Capstone captures with controlled acceptance reco
 
 Historical retest evidence records **1,102 backend passes / 65 skips** and **299 Flutter passes** on 10 December 2026. The final acceptance workbooks record **471 PASS / 2 NOT IMPLEMENTED** of 473 planned cases, with registration expectations flagged for alignment. No new app/database tests were run for this showcase. Physical-device and live Booking Success limitations remain; local benchmarks do not establish maximum production capacity or recommendation accuracy.
 
-Online payment gateways and SMS OTP login are not implemented. No App Store release or publicly accessible product film is claimed.
+Online payment gateways and SMS OTP login are not implemented. No App Store release is claimed. The [45-second S-Match Product Launch Film](https://maiphuc1506.github.io/s-match/#film) is publicly available as a product presentation. A publicly accessible interactive application demo is not claimed.
 
 [Read the evidence and limitations →](https://maiphuc1506.github.io/s-match/developer-guide.html#validation)
 

@@ -105,7 +105,7 @@ The static website and its assets are published independently on `gh-pages`. The
 
 The performance audit used one Apple M1 Pro laptop (8 logical CPUs, 16 GiB RAM); PostgreSQL was limited to 2 CPUs / 768 MiB. Generator and services shared that machine. Higher loads degraded in some workloads; the wider audit includes an unexpected failure and full-pipeline pool-timeout/aborted batches. Do not generalize the passing mixed trials to all tests.
 
-Physical iPhone behavior and live Booking Success remained unverified in the cited retest. Automated counts are historical and are not added together with manual cases. No production capacity, recommendation acceptance accuracy, commercial adoption, App Store release or public product film is claimed. Google/Gemini integration exists in source; live provider availability was not tested for this showcase.
+Physical iPhone behavior and live Booking Success remained unverified in the cited retest. Automated counts are historical and are not added together with manual cases. No production capacity, recommendation acceptance accuracy, commercial adoption or App Store release is claimed. The [45-second S-Match Product Launch Film](https://maiphuc1506.github.io/s-match/#film) is publicly available as a product presentation. A publicly accessible interactive application demo is not claimed. Google/Gemini integration exists in source; live provider availability was not tested for this showcase.
 
 Marketing images preserve genuine iOS captures, including controlled acceptance fixtures, empty states, CONCEPT labels and historical figures. “AI-assisted” in the approved artwork refers to recommendations based on explicit weighted scoring.
 
