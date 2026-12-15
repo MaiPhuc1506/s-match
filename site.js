@@ -61,28 +61,121 @@
     }
   });
 
-  const story = document.querySelector('[data-scene-story]');
-  if (story && 'IntersectionObserver' in window) {
-    const desktop = window.matchMedia('(min-width: 1000px)');
-    const frames = [...story.querySelectorAll('[data-scene]')];
-    let activeScene = 'discover';
-    const setScene = name => {
-      activeScene = name;
-      for (const frame of frames) {
-        const active = !desktop.matches || frame.dataset.scene === name;
-        frame.classList.toggle('is-active', active);
-        frame.setAttribute('aria-hidden', String(!active));
-        frame.querySelectorAll('a').forEach(a => { a.tabIndex = active ? 0 : -1; });
+  // One committed feature drives the image, panel, selector and count.
+  // Vertical scrolling never selects a feature. No timers auto-advance it.
+  const showcase = document.querySelector('[data-product-showcase]');
+  if (showcase) {
+    const cards = [...showcase.querySelectorAll('[data-scene]')];
+    const panels = [...showcase.querySelectorAll('[data-feature-panel]')];
+    const selectors = [...showcase.querySelectorAll('[data-feature]')];
+    const stage = showcase.querySelector('.story-stage');
+    const labels = ['Court Discovery', 'Court Booking'];
+    let active = 0;
+    let busy = false;
+    let transitions = [];
+    let gesture;
+    let suppressClick = false;
+    const imagesReady = Promise.all(cards.map(card => {
+      const image = card.querySelector('img');
+      image.loading = 'eager';
+      image.draggable = false;
+      card.querySelector('a').draggable = false;
+      return image.decode ? image.decode().catch(() => {}) : Promise.resolve();
+    }));
+    const render = () => {
+      const name = cards[active].dataset.scene;
+      showcase.dataset.activeFeature = name;
+      cards.forEach((card, i) => {
+        card.classList.toggle('is-active', i === active);
+        card.setAttribute('aria-hidden', String(i !== active));
+        card.inert = i !== active;
+        card.querySelector('a').tabIndex = i === active ? 0 : -1;
+      });
+      panels.forEach(panel => {
+        const selected = panel.dataset.featurePanel === name;
+        panel.classList.toggle('is-active', selected);
+        panel.setAttribute('aria-hidden', String(!selected));
+        panel.inert = !selected;
+      });
+      selectors.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.feature === name)));
+      showcase.querySelector('[data-feature-count]').textContent = String(active + 1).padStart(2, '0');
+      showcase.querySelector('.showcase-current').textContent = ` · ${labels[active]}`;
+    };
+    const select = async (target, direction) => {
+      if (busy || target === active || target < 0 || target >= cards.length) return;
+      busy = true;
+      showcase.setAttribute('aria-busy', 'true');
+      try {
+        // Retain the current coherent feature until the adjacent image is decoded.
+        await imagesReady;
+        const previous = cards[active];
+        active = target;
+        render();
+        const incoming = cards[active];
+        const panel = panels[active];
+        previous.classList.add('is-leaving');
+        const reduced = motion.matches;
+        const duration = reduced ? 140 : 600;
+        const offset = 14;
+        const timing = {duration, easing: 'cubic-bezier(.22,.72,.18,1)', fill: 'both'};
+        const enter = reduced ? [{opacity: 0}, {opacity: 1}] : [
+          {transform: `translateX(${direction * offset}%) scale(.92) rotate(${direction * 2.5}deg)`, opacity: .35},
+          {transform: 'translateX(0) scale(1) rotate(0deg)', opacity: 1}
+        ];
+        const leave = reduced ? [{opacity: 1}, {opacity: 0}] : [
+          {transform: 'translateX(0) scale(1) rotate(0deg)', opacity: 1},
+          {transform: `translateX(${-direction * offset}%) scale(.96) rotate(${-direction * 1.5}deg)`, opacity: 0}
+        ];
+        transitions = [incoming.animate(enter, timing), previous.animate(leave, timing), panel.animate(
+          reduced ? [{opacity: 0}, {opacity: 1}] : [{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'translateY(0)'}],
+          {duration: reduced ? 140 : 350, easing: timing.easing, fill: 'both'}
+        )];
+        await Promise.all(transitions.map(animation => animation.finished.catch(() => {})));
+      } finally {
+        transitions.forEach(animation => animation.cancel());
+        transitions = [];
+        cards.forEach(card => card.classList.remove('is-leaving'));
+        showcase.removeAttribute('aria-busy');
+        busy = false;
       }
     };
-    const configureStory = () => { story.classList.toggle('is-enhanced', desktop.matches); setScene(activeScene); };
-    configureStory();
-    desktop.addEventListener('change', configureStory);
-    const sceneObserver = new IntersectionObserver(entries => {
-      const visible = entries.filter(entry => entry.isIntersecting).sort((a,b) => b.intersectionRatio - a.intersectionRatio);
-      if (visible.length && desktop.matches) setScene(visible[0].target.dataset.sceneTarget);
-    }, {rootMargin: '-25% 0px -30% 0px', threshold: [0, 0.2, 0.5]});
-    story.querySelectorAll('[data-scene-target]').forEach(el => sceneObserver.observe(el));
+    const move = direction => select((active + direction + cards.length) % cards.length, direction);
+    showcase.classList.add('is-interactive');
+    showcase.querySelectorAll('.showcase-selectors,.showcase-navigation,.showcase-hint').forEach(el => { el.hidden = false; });
+    selectors.forEach((button, index) => button.addEventListener('click', () => select(index, index > active ? 1 : -1)));
+    showcase.querySelector('[data-feature-prev]').addEventListener('click', () => move(-1));
+    showcase.querySelector('[data-feature-next]').addEventListener('click', () => move(1));
+    showcase.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) {
+        event.preventDefault();
+        if (event.key === 'Home') select(0, -1);
+        else if (event.key === 'End') select(cards.length - 1, 1);
+        else move(event.key === 'ArrowRight' ? 1 : -1);
+      }
+    });
+    stage.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      gesture = {id: event.pointerId, x: event.clientX, y: event.clientY};
+    }, {passive: true});
+    stage.addEventListener('pointerup', event => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      const dx = event.clientX - gesture.x;
+      const dy = event.clientY - gesture.y;
+      gesture = null;
+      if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy) * 1.4) return;
+      suppressClick = true;
+      move(dx < 0 ? 1 : -1);
+      window.setTimeout(() => { suppressClick = false; }, 0);
+    }, {passive: true});
+    stage.addEventListener('pointercancel', () => { gesture = null; }, {passive: true});
+    stage.addEventListener('click', event => {
+      if (suppressClick) { event.preventDefault(); event.stopPropagation(); suppressClick = false; }
+    }, true);
+    motion.addEventListener('change', () => {
+      if (motion.matches) transitions.forEach(animation => { try { animation.finish(); } catch (_) {} });
+    });
+    render();
   }
 
   for (const group of document.querySelectorAll('[data-view-group]')) {
